@@ -135,16 +135,9 @@ export async function prefetchArchiveIndex(ttlMs = ARCHIVE_CACHE_TTL_MS): Promis
 }
 
 export async function prefetchPostCardImages(posts: ArchiveListItem[]): Promise<void> {
-  // dynamic import getPreviewByCode to avoid circular dependency
-  const { getPreviewByCode } = await import("./previews");
+  const { getPostPreview } = await import("./previews");
   posts.forEach((post) => {
-    const preview = getPreviewByCode(post.entry.codes[0]);
-    const heroSrc = post.entry.mainImagePath
-        ? assetURL(post.channel.path, post.entry.path, post.entry.mainImagePath)
-        : null;
-    
-    const isUsingOptimizedPreview = preview && heroSrc === preview.sourceUrl;
-    const displaySrc = isUsingOptimizedPreview ? preview.localPath : heroSrc;
+    const displaySrc = getPostPreview(post);
     if (displaySrc) {
       const img = new Image();
       img.src = displaySrc;
@@ -288,9 +281,9 @@ function persistentIndexToArchive(idx: PersistentIndex, archiveConfig?: ArchiveC
   return { config, channels, posts };
 }
 
-export async function fetchArchiveIndex(): Promise<ArchiveIndex> {
+export async function fetchArchiveIndex({ refresh = false } = {}): Promise<ArchiveIndex> {
   const archiveConfig = await fetchArchiveConfig();
-  const cached = await readArchiveIndexCache();
+  const cached = refresh ? null : await readArchiveIndexCache();
   if (cached) return applyGlobalTagsToArchive(cached, archiveConfig);
   const buffer = await fetchArrayBufferRaw("persistent.idx");
   lastArchiveFetchAt = getLastFetchTimestampForPath("persistent.idx") || Date.now();
@@ -344,9 +337,10 @@ export function prefetchArchiveEntryData(
   prunePrefetchCache(entryPrefetchCache, ENTRY_PREFETCH_MAX, ttlMs);
   const cached = entryPrefetchCache.get(path);
   if (cached && Date.now() - cached.fetchedAt < ttlMs) return cached.promise;
-  const promise = fetchPostData(post.channel.path, post.entry)
-    .then((data) => data)
-    .catch(() => null);
+  const promise = fetchPostData(post.channel.path, post.entry).catch(() => {
+    if (entryPrefetchCache.get(path)?.promise === promise) entryPrefetchCache.delete(path);
+    return null;
+  });
   entryPrefetchCache.set(path, { promise, fetchedAt: Date.now() });
   return promise;
 }
@@ -432,8 +426,8 @@ export async function fetchCommentsData(
   }
 }
 
-export async function fetchDictionaryIndex(): Promise<DictionaryIndex> {
-  const cached = await readDictionaryIndexCache();
+export async function fetchDictionaryIndex({ refresh = false } = {}): Promise<DictionaryIndex> {
+  const cached = refresh ? null : await readDictionaryIndexCache();
   if (cached) return cached;
   const config = await fetchJSONRaw<DictionaryConfig>("dictionary/config.json");
   lastDictionaryFetchAt = getLastFetchTimestampForPath("dictionary/config.json") || Date.now();
@@ -503,9 +497,11 @@ export function prefetchDictionaryEntryData(
   prunePrefetchCache(dictionaryPrefetchCache, DICTIONARY_PREFETCH_MAX, ttlMs);
   const cached = dictionaryPrefetchCache.get(key);
   if (cached && Date.now() - cached.fetchedAt < ttlMs) return cached.promise;
-  const promise = fetchDictionaryEntry(key)
-    .then((data) => data)
-    .catch(() => null);
+  const promise = fetchDictionaryEntry(key).catch(() => {
+    // A failed prediction must not block a user's retry for the full cache TTL.
+    if (dictionaryPrefetchCache.get(key)?.promise === promise) dictionaryPrefetchCache.delete(key);
+    return null;
+  });
   dictionaryPrefetchCache.set(key, { promise, fetchedAt: Date.now() });
   return promise;
 }

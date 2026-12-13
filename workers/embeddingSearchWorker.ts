@@ -1,4 +1,5 @@
-import { env, AutoModel, AutoTokenizer, BertTokenizer, BertModel, Tensor } from "@huggingface/transformers";
+import { env, AutoModel, AutoTokenizer, type Tensor } from "@huggingface/transformers";
+import type { EmbeddingsEntryRaw } from "@/lib/semanticSearch";
 import { siteConfig } from "@/lib/siteConfig";
 
 const normalizePath = (value: string) => {
@@ -28,99 +29,42 @@ const RESULT_TOPK = 20;
 const MIN_SCORE = 0.25;
 const STD_FACTOR = 1.5;
 
-let model: BertModel | null = null;
-let tokenizer: BertTokenizer | null = null;
-let loaded = false;
-
-async function loadModel() {
-    const [tokenizerInstance, modelInstance] = await Promise.all([
+function loadModel() {
+    return Promise.all([
         AutoTokenizer.from_pretrained('embeddings'),
-        AutoModel.from_pretrained('embeddings',{
-            dtype: 'q8',
-        }),
+        AutoModel.from_pretrained('embeddings', { dtype: 'q8' }),
     ]);
-    tokenizer = tokenizerInstance;
-    model = modelInstance;
-    loaded = true;
-
-    postMessage({ type: 'modelLoaded' });
 }
 
-const loadingPromise: Promise<void> = loadModel();
+let loading: ReturnType<typeof loadModel> | null = null;
+const embeddingsCache = new Map<string, { identifier: string; embedding: Int8Array }[]>();
 
-
-interface EmbeddingsEntryRaw {
-    identifier: string;
-    embedding: string;
+function decodeVector(base64: string): Int8Array {
+    const raw = atob(base64);
+    if (raw.length !== EMBEDDING_DIMENSION) throw new Error("Invalid embedding size");
+    return Int8Array.from(raw, c => c.charCodeAt(0));
 }
 
-interface EmbeddingsEntry {
-    identifier: string;
-    embedding: Int8Array;
-}
-
-const embeddingsCache = new Map<string, EmbeddingsEntry[]>();
-
-self.embeddingsCache = embeddingsCache;
-function base64ToInt8Array(base64: string): Int8Array {
-    const binaryString = Buffer.from(base64, 'base64');
-    return new Int8Array(binaryString);
+function getModel() {
+    return loading ??= loadModel().catch(error => {
+        loading = null;
+        throw error;
+    });
 }
 
 async function getEmbedding(text: string): Promise<Int8Array> {
-    if (!loaded) {
-        await loadingPromise;
-    }
-    if (!tokenizer || !model) {
-        throw new Error('Model or tokenizer not loaded');
-    }
-
-    const inputs = await tokenizer([text], { padding: true });
-    const output = await model(inputs, { outputEmbeddings: true });
-
+    const [tokenizer, model] = await getModel();
+    const inputs = await tokenizer([text], { padding: true, truncation: true, max_length: 512 });
+    const output = await model(inputs);
     const embedding = output.sentence_embedding as Tensor;
-
-    // truncate it to 512 dimensions
-    const truncatedData: Float32Array = embedding.data.slice(0, EMBEDDING_DIMENSION) as Float32Array;
-
-
-    // renormalize truncated data
-    let norm = 0;
-    for (let i = 0; i < truncatedData.length; i++) {
-        norm += truncatedData[i] * truncatedData[i];
-    }
-    norm = Math.sqrt(norm);
-    for (let i = 0; i < truncatedData.length; i++) {
-        truncatedData[i] = truncatedData[i] / norm;
-    }
-
-
-    // now we need to quantize it,
-    /*
-     ranges = torch.tensor([[-0.3], [+0.3]]).expand(2, embeddings.shape[1]).cpu().numpy()
-            quantized = quantize_embeddings(embeddings, "int8", ranges=ranges)
-    */
-    /*
-    starts = ranges[0, :]
-        steps = (ranges[1, :] - ranges[0, :]) / 255
-
-        if precision == "uint8":
-            return ((embeddings - starts) / steps).astype(np.uint8)
-        elif precision == "int8":
-            return ((embeddings - starts) / steps - 128).astype(np.int8)
-    */
-
-   
-    const quantizedData = new Int8Array(EMBEDDING_DIMENSION);
-    const start = -0.3;
-    const end = 0.3;
-    const step = (end - start) / 255;
-    for (let i = 0; i < EMBEDDING_DIMENSION; i++) {
-        const value = truncatedData[i];
-        const quantizedValue = Math.round((value - start) / step - 128);
-        quantizedData[i] = quantizedValue;
-    }
-    return quantizedData;
+    // Use the archive's normalized 256-dimensional int8 representation.
+    const data = embedding.data.slice(0, EMBEDDING_DIMENSION) as Float32Array;
+    const norm = Math.hypot(...data);
+    const step = 0.6 / 255;
+    return Int8Array.from(data, value => {
+        const scaled = Math.round((value / norm + 0.3) / step - 128);
+        return Math.min(127, Math.max(-128, scaled));
+    });
 }
 
 export function cosineSimilarity(vecA: Int8Array, vecB: Int8Array, length: number): number {
@@ -159,41 +103,41 @@ function selectSemanticScores(scored: Array<{ identifier: string; score: number 
     return selected;
 }
 
-const onMessage = async (event: MessageEvent) => {
-    const { data } = event;
-    if (data.type === 'setEmbeddings') {
-        const { requestId, key, entries } = data;
-        const parsedEntries: EmbeddingsEntry[] = entries.map((entry: EmbeddingsEntryRaw) => ({
-            identifier: entry.identifier,
-            embedding: base64ToInt8Array(entry.embedding),
-        }));
-        embeddingsCache.set(key, parsedEntries);
-        postMessage({ type: 'setEmbeddingsComplete', requestId });
-    } else if (data.type === 'getScores') {
-        const { requestId, key, query } = data;
-        try {
-            const entries = embeddingsCache.get(key);
-            if (!entries) {
-                throw new Error(`No embeddings found for key: ${key}`);
-            }
-            
-            const output = await getEmbedding("Represent this sentence for searching relevant passages: " + query);
-            const candidates = entries
-                .map((entry) => ({
-                    identifier: entry.identifier,
-                    embedding: entry.embedding,
-                    score: cosineSimilarity(output, entry.embedding, EMBEDDING_DIMENSION),
-                }))
+type Request = {
+    requestId: number;
+} & (
+    | { type: "warm" }
+    | { type: "setEmbeddings"; source: string; entries: EmbeddingsEntryRaw[] }
+    | { type: "getScores"; sources: string[]; query: string }
+);
 
-            const scores = selectSemanticScores(candidates);
-            
-            postMessage({ type: 'getScoresComplete', requestId, scores });
-        } catch (error) {
-            postMessage({ type: 'getScoresError', requestId, error: (error as Error).message });
+addEventListener("message", async ({ data }: MessageEvent<Request>) => {
+    const { requestId } = data;
+    try {
+        if (data.type === "warm") {
+            await getModel();
+            postMessage({ requestId });
+            return;
         }
+        if (data.type === "setEmbeddings") {
+            embeddingsCache.set(data.source, data.entries.map(({ identifier, embedding }) => ({
+                identifier, embedding: decodeVector(embedding),
+            })));
+            postMessage({ requestId });
+            return;
+        }
+
+        // One inference for a query, separate thresholds for designs and terms.
+        const query = await getEmbedding("Represent this sentence for searching relevant passages: " + data.query);
+        const scores = data.sources.flatMap(source => {
+            const entries = embeddingsCache.get(source);
+            if (!entries) throw new Error(`Missing ${source} embeddings`);
+            return selectSemanticScores(entries.map(({ identifier, embedding }) => ({
+                identifier, score: cosineSimilarity(query, embedding, EMBEDDING_DIMENSION),
+            })));
+        });
+        postMessage({ requestId, scores });
+    } catch (error) {
+        postMessage({ requestId, error: (error as Error).message });
     }
-}
-
-
-
-addEventListener('message', onMessage);
+});

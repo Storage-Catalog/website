@@ -1,5 +1,5 @@
 import { DictionaryShell } from "@/components/dictionary/DictionaryShell";
-import { fetchDictionaryIndex } from "@/lib/archive";
+import { fetchDictionaryEntry, fetchDictionaryIndex } from "@/lib/archive";
 import { siteConfig } from "@/lib/siteConfig";
 import { Metadata } from "next";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
@@ -31,6 +31,8 @@ export const metadata: Metadata = {
 
 export default async function DictionaryPage() {
   const dictionary = await fetchDictionaryIndex();
+  const first = dictionary.entries[0]?.index;
+  const data = first && await fetchDictionaryEntry(first.id).catch(() => undefined);
   const dictionaryJsonLd = createCollectionPageJsonLd({
     path: "/dictionary/",
     title: dictionaryTitle,
@@ -51,7 +53,7 @@ export default async function DictionaryPage() {
   return (
     <>
       <PageJsonLd data={dictionaryJsonLd} />
-      <DictionaryShell entries={dictionary.entries} />
+      <DictionaryShell entries={dictionary.entries} initialActiveEntry={data ? { index: first, data } : null} />
     </>
   );
 }

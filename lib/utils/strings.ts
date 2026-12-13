@@ -46,3 +46,11 @@ export function truncateStringWithEllipsis(str: string, maxLength: number): stri
 
     return adjusted.slice(0, sliceLength) + ellipsis;
 }
+/** Channel names come from Discord as lower-case, hyphenated slugs. */
+export function channelLabel(name: string) {
+    return name.split("-").map((part, i) => {
+        if (part === "mis" || part === "ui") return part.toUpperCase();
+        if (i && part === "and") return part;
+        return capitalizeFirstLetter(part);
+    }).join(" ");
+}

@@ -27,9 +27,9 @@ export default function ColorPickerDebugPage() {
         description={debugColorPickerDescription}
       />
       <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-black dark:text-white">
-        <HeaderBar siteName={siteConfig.siteName} view="home" logoSrc={siteConfig.logoSrc} discordInviteUrl={siteConfig.discordInviteUrl} />
+        <HeaderBar />
 
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6 lg:px-8">
+      <main id="main" className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6 lg:px-8">
         <div className="mb-6 max-w-3xl space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-300">Debug utility</p>
           <h1 className="text-2xl font-semibold sm:text-3xl">Tag colorWeb simulator</h1>

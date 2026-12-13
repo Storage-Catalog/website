@@ -1,149 +1,107 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 import type { Image as ArchiveImage } from "@/lib/types";
-import type { LightboxState } from "./types";
 import { LoadingImage } from "../ui/LoadingImage";
 
-const DEFAULT_ASPECT = "16/9";
-
 type Props = {
-  preloadImage?: boolean;
-  images: Array<ArchiveImage & { path?: string }>;
+  images: Pick<ArchiveImage, "id" | "name" | "description" | "url" | "path">[];
   activeImageIndex: number;
-  setActiveImageIndex: React.Dispatch<React.SetStateAction<number>>;
-  setLightbox: (lightbox: LightboxState) => void;
-  imageAspect?: string;
+  setActiveImageIndex(index: number): void;
+  preloadImage?: boolean;
+  onOpen?(): void;
+  onClose?(): void;
 };
 
-export function PostGallery({
-  preloadImage,
-  images,
-  activeImageIndex,
-  setActiveImageIndex,
-  setLightbox,
-  imageAspect = DEFAULT_ASPECT,
-}: Props) {
-  const activeImage = images[activeImageIndex] || null;
-  const dragStartRef = useRef<number | null>(null);
-  const didDragRef = useRef(false);
+export function PostGallery({ images, activeImageIndex, setActiveImageIndex, preloadImage, onOpen, onClose }: Props) {
+  const index = Math.max(0, Math.min(images.length - 1, activeImageIndex));
+  const active = images[index];
+  const strip = useRef<HTMLDivElement>(null);
+  const origin = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
 
-  if (!images.length) return null;
+  // Reveal the thumbnail without scrolling the document or the open dialog.
+  useEffect(() => {
+    const row = strip.current;
+    const thumb = row?.children[index] as HTMLElement | undefined;
+    if (!row || !thumb) return;
+    const left = thumb.offsetLeft;
+    const right = left + thumb.offsetWidth;
+    if (left < row.scrollLeft) row.scrollLeft = left;
+    if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+  }, [index]);
+
+  if (!active) return null;
+  const many = images.length > 1;
+  function step(delta: number) {
+    setActiveImageIndex(Math.min(images.length - 1, Math.max(0, index + delta)));
+  }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div
-        className="relative w-full overflow-hidden rounded-xl bg-black/5 dark:bg-white/5"
-        style={{ aspectRatio: imageAspect, maxHeight: "70vh" }}
-        onPointerDown={(e) => {
-          dragStartRef.current = e.clientX;
-          didDragRef.current = false;
-        }}
-        onPointerUp={(e) => {
-          if (dragStartRef.current === null) return;
-          const delta = e.clientX - dragStartRef.current;
-          dragStartRef.current = null;
-          if (Math.abs(delta) < 40) return;
-          didDragRef.current = true;
-          setActiveImageIndex((idx) => {
-            if (delta < 0) return Math.min(images.length - 1, idx + 1);
-            return Math.max(0, idx - 1);
-          });
-        }}
-        onClick={() => {
-          if (!activeImage || didDragRef.current) return;
-          setLightbox({
-            src: activeImage.path || activeImage.url,
-            alt: activeImage.description || activeImage.name,
-            index: activeImageIndex,
-            mode: "gallery",
-          });
-        }}
-      >
-        {activeImage ? (
+    <figure className="gallery" aria-label="Design images" onKeyDown={event => {
+      if (!many || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      step(event.key === "ArrowRight" ? 1 : -1);
+    }}>
+      <div className="gallery-frame grid-paper">
+        {onClose && <button type="button" aria-label="Close image" className="gallery-control gallery-close" onClick={onClose}><X size={20} /></button>}
+        <div
+          className="gallery-image"
+          onPointerDown={event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            dragged.current = false;
+            if (!many) return;
+            origin.current = { x: event.clientX, y: event.clientY };
+            (event.target as Element).setPointerCapture(event.pointerId);
+          }}
+          onPointerCancel={() => { origin.current = null; }}
+          onPointerUp={event => {
+            if (!origin.current || !event.isPrimary) return;
+            const dx = event.clientX - origin.current.x;
+            const dy = event.clientY - origin.current.y;
+            origin.current = null;
+            if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+            dragged.current = true;
+            step(dx < 0 ? 1 : -1);
+          }}
+        >
           <LoadingImage
-            src={activeImage.path || activeImage.url}
-            alt={activeImage.description || activeImage.name}
-            fill
-            className="object-contain"
-            sizes="100vw"
-            unoptimized
+            src={active.path || active.url}
+            alt={active.description || active.name}
+            draggable={false}
+            fill unoptimized
             preload={preloadImage}
             fetchPriority={preloadImage ? "high" : "auto"}
           />
-        ) : null}
-        {images.length > 1 ? (
+          {onOpen && (
+            <button className="gallery-enlarge" aria-label="View full-size image" type="button"
+              onClick={event => { if (!dragged.current || event.detail === 0) onOpen(); }}>
+              <span className="gallery-control"><Maximize2 size={17} /></span>
+            </button>
+          )}
+        </div>
+        {many && (
           <>
-            <button
-              type="button"
-              className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border bg-white/80 px-3 py-1 text-sm shadow-sm hover:bg-white dark:border-gray-700 dark:bg-gray-900/80"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setActiveImageIndex((idx) => Math.max(0, idx - 1));
-              }}
-            >
-              ←
-            </button>
-            <button
-              type="button"
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border bg-white/80 px-3 py-1 text-sm shadow-sm hover:bg-white dark:border-gray-700 dark:bg-gray-900/80"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setActiveImageIndex((idx) => Math.min(images.length - 1, idx + 1));
-              }}
-            >
-              →
-            </button>
-            <div className="absolute bottom-2 right-3 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
-              {activeImageIndex + 1} / {images.length}
-            </div>
+            <button type="button" className="gallery-control gallery-prev" aria-label="Previous image"
+              disabled={index === 0} onClick={() => step(-1)}><ChevronLeft size={21} /></button>
+            <button type="button" className="gallery-control gallery-next" aria-label="Next image"
+              disabled={index === images.length - 1} onClick={() => step(1)}><ChevronRight size={21} /></button>
+            <span className="gallery-count" role="status">{index + 1} / {images.length}</span>
           </>
-        ) : null}
-        <button
-          type="button"
-          className="absolute right-3 top-3 rounded-full border bg-white/80 px-2 py-1 text-xs shadow-sm hover:bg-white dark:border-gray-700 dark:bg-gray-900/80"
-          onClick={() => {
-            if (!activeImage) return;
-            setLightbox({
-              src: activeImage.path || activeImage.url,
-              alt: activeImage.description || activeImage.name,
-              index: activeImageIndex,
-              mode: "gallery",
-            });
-          }}
-        >
-          View
-        </button>
+        )}
       </div>
-      {activeImage?.description ? (
-        <p className="text-sm text-gray-600 dark:text-gray-300">{activeImage.description}</p>
-      ) : null}
-      {images.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {images.map((img, index) => (
-            <button
-              key={img.id}
-              type="button"
-              onClick={() => setActiveImageIndex(index)}
-              className={`relative h-16 w-28 shrink-0 overflow-hidden rounded-lg border ${
-                index === activeImageIndex
-                  ? "border-blue-500 dark:border-blue-400"
-                  : "border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500"
-              }`}
-              title={img.description || img.name}
-            >
-              <LoadingImage
-                src={img.path || img.url}
-                alt={img.description || img.name}
-                fill
-                className="object-contain"
-                sizes="112px"
-                unoptimized
-              />
+      {active.description && <figcaption>{active.description}</figcaption>}
+      {many && (
+        <div ref={strip} className="gallery-strip">
+          {images.map((image, i) => (
+            <button key={image.id} type="button" aria-pressed={index === i}
+              aria-label={`Show image ${i + 1}`} className="grid-paper"
+              title={image.description || image.name} onClick={() => setActiveImageIndex(i)}>
+              <LoadingImage src={image.path || image.url} alt="" fill unoptimized />
             </button>
           ))}
         </div>
-      ) : null}
-    </div>
+      )}
+    </figure>
   );
 }

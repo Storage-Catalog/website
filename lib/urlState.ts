@@ -1,7 +1,7 @@
 import { extractFiltersFromSearch, serializeListParam } from "./filtering";
 import { type SortKey } from "./types";
 
-type ArchiveFilters = {
+export type ArchiveFilterState = {
   q: string;
   committedQ: string;
   tagMode: "OR" | "AND";
@@ -9,6 +9,8 @@ type ArchiveFilters = {
   selectedChannels: string[];
   selectedAuthors: string[];
   sortKey: SortKey;
+  ai?: boolean;
+  listHref?: string;
   scrollY?: number;
 };
 
@@ -104,7 +106,7 @@ export function getHistoryState(): ArchiveHistoryState {
     : {};
 }
 
-export function getArchiveFiltersFromUrl(): ArchiveFilters {
+export function getArchiveFiltersFromUrl(): ArchiveFilterState {
   if (typeof window === "undefined") {
     return {
       q: "",
@@ -122,6 +124,7 @@ export function getArchiveFiltersFromUrl(): ArchiveFilters {
   return {
     q,
     committedQ: q,
+    ai: sp.get("ai") !== "0",
     tagMode: parsed.tagMode,
     tagState: parsed.tagState || {},
     selectedChannels: parsed.selectedChannels || [],
@@ -130,12 +133,13 @@ export function getArchiveFiltersFromUrl(): ArchiveFilters {
   };
 }
 
-const buildArchiveFiltersHref = (filters: ArchiveFilters, pathname?: string) => {
+const buildArchiveFiltersHref = (filters: ArchiveFilterState, pathname?: string) => {
   if (typeof window === "undefined") return null;
   const include = Object.keys(filters.tagState).filter((k) => filters.tagState[k] === 1);
   const exclude = Object.keys(filters.tagState).filter((k) => filters.tagState[k] === -1);
   const sp = new URLSearchParams();
   if (filters.committedQ.trim()) sp.set("q", filters.committedQ.trim());
+  if (filters.committedQ.trim() && filters.ai === false) sp.set("ai", "0");
   if (filters.sortKey !== "newest") sp.set("sort", filters.sortKey);
   if (filters.tagMode === "OR") sp.set("tagMode", "OR");
   if (include.length) sp.set("tags", serializeListParam(include));
@@ -151,7 +155,7 @@ const buildArchiveFiltersHref = (filters: ArchiveFilters, pathname?: string) => 
 };
 
 
-export function replaceArchiveFiltersInHistory(filters: ArchiveFilters, pathname?: string) {
+export function replaceArchiveFiltersInHistory(filters: ArchiveFilterState, pathname?: string) {
   const nextHref = buildArchiveFiltersHref(filters, pathname);
   if (!nextHref) return;
   if (nextHref.next === nextHref.current) return;
@@ -159,12 +163,12 @@ export function replaceArchiveFiltersInHistory(filters: ArchiveFilters, pathname
   window.history.replaceState(currentState, "", nextHref.next);
 }
 
-export function readArchiveSession(): ArchiveFilters | null {
+export function readArchiveSession(): ArchiveFilterState | null {
   if (typeof window === "undefined") return null;
   const saved = sessionStorage.getItem("archive-filters");
   if (!saved) return null;
   try {
-    return JSON.parse(saved) as ArchiveFilters;
+    return JSON.parse(saved) as ArchiveFilterState;
   } catch {
     return null;
   } finally {
@@ -172,7 +176,7 @@ export function readArchiveSession(): ArchiveFilters | null {
   }
 }
 
-export function writeArchiveSession(filters: ArchiveFilters) {
+export function writeArchiveSession(filters: ArchiveFilterState) {
   if (typeof window === "undefined") return;
   sessionStorage.setItem("archive-filters", JSON.stringify(filters));
 }

@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { DiscordIcon } from "@/components/ui/DiscordIcon";
+import { ForesightPrefetchLink } from "@/components/ui/ForesightPrefetchLink";
+import { archive } from "@/lib/localCatalog";
 import { HeaderBar } from "@/components/layout/HeaderBar";
 import { Footer } from "@/components/layout/Footer";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
@@ -20,11 +24,13 @@ type FaqItem = {
   links?: FaqLink[];
 };
 
+const litematica = archive.posts.find(post => post.entry.codes.includes("TT006"));
+
 const faqItems: FaqItem[] = [
   {
     question: "What is the Minecraft Storage Catalog?",
     answer:
-      "Minecraft Storage Catalog is a community-maintained hub for storage tech in Minecraft Java Edition. It includes a searchable archive of builds, documentation, and a dictionary of technical terms.",
+      "The Minecraft Storage Catalog is a community collection of storage designs for Java Edition. Search the archive for schematics, read a build guide, or look up a technical term in the dictionary.",
     links: [
       { label: "View guides", href: "https://guide.storagecatalog.org", external: true },
       { label: "Browse the archive", href: "/archives/" },
@@ -35,16 +41,16 @@ const faqItems: FaqItem[] = [
   {
     question: "Where can I find a storage system?",
     answer:
-      "You can find storage system designs in the Full Systems category of the archive. If you need something specific, use the search and filters to narrow down what you need. Theres also a newcomers guide in our guides site that recommends some good starter builds for beginners.",
+      "Start with Full Systems in the archive. Search within that selection or use tags to narrow it down. The newcomer guide also recommends starter builds.",
     links: [
+      { label: "Browse full systems", href: "/archives/?channels=FS,MIS,LS" },
       { label: "View guides", href: "https://guide.storagecatalog.org", external: true },
-      { label: "Browse the archive", href: "/archives/" },
     ],
   },
-    {
+  {
     question: "What is the best storage design?",
     answer:
-      "There is no single 'best' design, the optimal storage system depends on your specific needs. The archive includes a variety of designs with different trade-offs to suit different use cases. Choose what works best for you, and feel free to ask for recommendations in the Discord community!",
+      "Consider how many item types you store, how quickly items arrive, and how much space you have. Compare the features and limitations in each design. For a recommendation, share your requirements on Discord.",
     links: [
       { label: "View guides", href: "https://guide.storagecatalog.org", external: true },
       { label: "Browse the archive", href: "/archives/" },
@@ -56,6 +62,7 @@ const faqItems: FaqItem[] = [
     answer:
       "Litematic is a popular schematic format for Minecraft Java Edition. You can open Litematic files with the Litematica mod, which allows you to view and load schematics in-game. It's available on both CurseForge and Modrinth.",
     links: [
+      ...(litematica ? [{ label: "How to use Litematica", href: `/archives/${litematica.slug}/` }] : []),
       { label: "Litematica on Modrinth", href: "https://modrinth.com/mod/litematica", external: true },
       { label: "Litematica on CurseForge", href: "https://www.curseforge.com/minecraft/mc-mods/litematica", external: true },
     ],
@@ -89,43 +96,51 @@ const faqItems: FaqItem[] = [
   {
     question: "Can beginners use this site?",
     answer:
-      "Yes. The site is designed for all skill levels, with beginner-friendly explanations in the dictionary and progressively advanced archive entries.",
+      "Yes. The beginner guides cover your first item filter and how to choose a starter system. Use the dictionary to look up unfamiliar abbreviations.",
+    links: [
+      { label: "Beginner guides", href: "https://guide.storagecatalog.org", external: true },
+      { label: "Open the dictionary", href: "/dictionary/" },
+    ],
   },
   {
     question: "How often is the archive updated?",
     answer:
-      "The archive is updated regularly as new designs are submitted and reviewed by the community. Check back often for the latest storage tech innovations!",
+      "The community reviews new submissions as they arrive. Sort by Latest updates to see revised designs, or Newest additions to see designs that just joined the archive.",
+    links: [
+      { label: "Latest updates", href: "/archives/" },
+      { label: "Newest additions", href: "/archives/?sort=archived" },
+    ],
   },
   {
     question: "Is there a way to browse the archive in-game?",
     answer:
-      "Yes! You can use the Archive Downloader mod to browse and download storage designs directly in Minecraft. It's available on our Mods and Tools page.",
+      "Yes. The Archive Downloader mod lets you browse and download designs directly in Minecraft.",
     links: [
-      { label: "Archive Downloader Mod on Modrinth", href: "https://modrinth.com/mod/archive-downloader", external: true },
-      { label: "On CurseForge", href: "https://www.curseforge.com/minecraft/mc-mods/archive-downloader", external: true },
-      { label: "Mods and Tools page", href: "/mods-and-tools/" },
+      { label: "Modrinth", href: "https://modrinth.com/mod/archive-downloader", external: true },
+      { label: "CurseForge", href: "https://www.curseforge.com/minecraft/mc-mods/archive-downloader", external: true },
+      { label: "Mods & tools", href: "/mods-and-tools/" },
     ],
   },
   {
     question: "Is Bedrock Edition supported?",
     answer:
-      "No. The Storage Catalog focuses exclusively on Java Edition storage tech, as the mechanics and available designs differ significantly from Bedrock Edition. In Bedrock Edition, redstone mechanics are more unpredictable and many of the designs in the archive will not work. You may be able to find Bedrock-compatible designs in the Bedrock Storage Tech Discord linked below.",
+      "The catalog covers Java Edition. Redstone mechanics differ between editions, so many of these builds will not work in Bedrock. Try the Bedrock Storage Tech Discord for compatible designs.",
     links: [
       { label: "Bedrock Storage Tech Discord", href: "https://discord.gg/RaEWYeU", external: true },
     ],
   },
   {
-    question: "I want to use Storage Catalog data for my own projects, is there an API?",
+    question: "How can I use archive data in my own project?",
     answer:
-      "No API is necessary! All the data is available on our GitHub repository, which you can access through the link below. This website is built on top of that same data, so you can be confident that it's complete and up-to-date.",
+      "You can read the archive data directly from our GitHub repository. This website uses the same files.",
     links: [
-      { label: "Archive GitHub Repository", href: siteConfig.repositoryUrl ?? "#", external: true },
+      { label: "Archive on GitHub", href: siteConfig.repositoryUrl ?? "#", external: true },
     ],
   },
   {
     question: "How can I contribute to the project?",
     answer:
-      "Contributions are welcome! You can contribute by submitting storage tech designs, providing feedback in the Discord, or contributing code and improvements to the Llama Collective, a group of volunteers who maintain archive infrastructure and build community tools. Check out the links below to get involved.",
+      "Share a design or give feedback on Discord. To help maintain the archive software and build community tools, join the volunteers at the Llama Collective.",
     links: [
       { label: "Join the Discord", href: siteConfig.discordInviteUrl ?? "#", external: true },
       { label: "Llama Collective", href: "https://llamamc.org/", external: true },
@@ -163,53 +178,40 @@ export default function FaqPage() {
   return (
     <>
       <PageJsonLd data={faqJsonLd} />
-      <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-white">
-        <HeaderBar
-          siteName={siteConfig.siteName}
-          view="faq"
-          logoSrc={siteConfig.logoSrc}
-          discordInviteUrl={siteConfig.discordInviteUrl}
-        />
-
-        <main className="mx-auto max-w-5xl space-y-8 px-4 py-12 sm:px-6 lg:px-8">
-          <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Help</p>
-            <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">Frequently asked questions</h1>
-            <p className="mt-3 max-w-3xl text-base leading-relaxed text-gray-700 dark:text-gray-200">
-              Quick answers to common questions about how the Storage Catalog works and how to get help.
-            </p>
-          </section>
-
-          <section className="space-y-4">
-            {faqItems.map((item) => (
-              <article
-                key={item.question}
-                className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900"
-              >
-                <h2 className="text-lg font-semibold sm:text-xl">{item.question}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-gray-700 dark:text-gray-200">{item.answer}</p>
-                {item.links?.length ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {item.links.map((link) => (
-                      <a
-                        key={`${item.question}-${link.href}-${link.label}`}
-                        href={link.href}
-                        target={link.external ? "_blank" : undefined}
-                        rel={link.external ? "noreferrer" : undefined}
-                        className="inline-flex items-center rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-sky-700 transition hover:border-sky-300 hover:bg-sky-50 dark:border-gray-700 dark:text-sky-300 dark:hover:border-sky-500/60 dark:hover:bg-sky-900/30"
-                      >
-                        {link.label}
+      <HeaderBar />
+      <main id="main" className="info-page faq-page">
+        <header className="info-heading">
+          <h1>Frequently asked questions</h1>
+          <p>Need help with a particular build?</p>
+          <a className="inline-link" href={siteConfig.discordInviteUrl} target="_blank" rel="noreferrer">
+            <DiscordIcon size={19} /> Ask on Discord <ArrowUpRight size={16} />
+          </a>
+        </header>
+        <div className="questions">
+          {faqItems.map((item, i) => (
+            <details key={item.question} open={i === 0}>
+              <summary>{item.question}<span aria-hidden="true" /></summary>
+              <div>
+                <p>{item.answer}</p>
+                {!!item.links?.length && (
+                  <div className="info-links">
+                    {item.links.map(link => link.external ? (
+                      <a key={link.href} href={link.href} target="_blank" rel="noreferrer">
+                        {link.label} <ArrowUpRight size={15} />
                       </a>
+                    ) : (
+                      <ForesightPrefetchLink key={link.href} href={link.href}>
+                        {link.label} <ArrowRight size={15} />
+                      </ForesightPrefetchLink>
                     ))}
                   </div>
-                ) : null}
-              </article>
-            ))}
-          </section>
-        </main>
-
-        <Footer />
-      </div>
+                )}
+              </div>
+            </details>
+          ))}
+        </div>
+      </main>
+      <Footer />
     </>
   );
 }

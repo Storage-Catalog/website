@@ -1,4 +1,9 @@
 import Image from "next/image";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArchiveFilterLink } from "@/components/ui/ArchiveFilterLink";
+import { archive } from "@/lib/localCatalog";
+import { computeAuthorCounts } from "@/lib/filtering";
+import { normalize } from "@/lib/utils/strings";
 import { HeaderBar } from "@/components/layout/HeaderBar";
 import { Footer } from "@/components/layout/Footer";
 import { siteConfig } from "@/lib/siteConfig";
@@ -93,16 +98,10 @@ const staff: Person[] = [
     iconAlt: "Giannis profile picture",
   },
   {
-    name: "Terra",
+    name: "La Fantasma",
     role: "Editor",
-    iconSrc: "/staff/Terra.png",
-    iconAlt: "Terra profile picture",
-  },
-  {
-    name: "Ragdoll Willy",
-    role: "Editor",
-    iconSrc: "/staff/RagdollWilly.png",
-    iconAlt: "Ragdoll Willy profile picture",
+    iconSrc: "/staff/LaFantasma.webp",
+    iconAlt: "La Fantasma",
   },
   {
     name: "Hi!?",
@@ -115,7 +114,7 @@ const staff: Person[] = [
 const previousLeaders: Person[] = [
   {
     name: "Andrews54757",
-    role: "Founder, 2025 Administrator",
+    role: "Founder, 2025 Administrator, IT Department",
     iconSrc: "/staff/Andrews.png",
     iconAlt: "Andrews54757 profile picture",
   },
@@ -192,27 +191,36 @@ const aboutJsonLd = createAboutPageJsonLd({
   })),
 });
 
-function PersonCard({ person, highlight }: { person: Person; highlight?: boolean }) {
+const groups = [
+  { name: "CEO", people: [ceo] },
+  { name: "Board of Directors", people: board },
+  { name: "Staff", people: staff },
+  { name: "Previous leaders", people: previousLeaders },
+];
+const counts = computeAuthorCounts(archive.posts);
+
+function TeamMember({ person }: { person: Person }) {
+  const count = counts[normalize(person.name)];
   return (
-    <div
-      className={`flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900 ${highlight ? "ring-1 ring-sky-300/60 dark:ring-sky-500/40" : ""
-        }`}
-    >
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-900/40">
-        <Image
-          src={person.iconSrc}
-          alt={person.iconAlt ?? `${person.name} icon`}
-          width={44}
-          height={44}
-          className="rounded-full object-cover"
-        />
+    <li className="team-member">
+      {person.iconSrc ? (
+        <Image src={person.iconSrc} alt="" width={46} height={46} />
+      ) : (
+        <span className="team-initials" aria-hidden="true">
+          {person.name.split(/\s+/).slice(0, 2).map(part => part[0]).join("")}
+        </span>
+      )}
+      <div>
+        <strong>{person.name}</strong>
+        <p>{person.role}</p>
+        {person.note && <p>{person.note}</p>}
+        {!!count && (
+          <ArchiveFilterLink field="authors" value={person.name}>
+            {count} {count === 1 ? "design" : "designs"} <ArrowRight size={13} />
+          </ArchiveFilterLink>
+        )}
       </div>
-      <div className="space-y-1">
-        <div className="text-base font-semibold">{person.name}</div>
-        <div className="text-sm text-gray-600 dark:text-gray-300">{person.role}</div>
-        {person.note ? <p className="text-sm text-gray-700 dark:text-gray-200">{person.note}</p> : null}
-      </div>
-    </div>
+    </li>
   );
 }
 
@@ -220,74 +228,42 @@ export default function AboutPage() {
   return (
     <>
       <PageJsonLd data={aboutJsonLd} />
-      <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-white">
-        <HeaderBar
-          siteName={siteConfig.siteName}
-          view="home"
-          logoSrc={siteConfig.logoSrc}
-          discordInviteUrl={siteConfig.discordInviteUrl}
-        />
+      <HeaderBar />
+      <main id="main" className="info-page about-page">
+        <header className="info-heading">
+          <h1>The Storage Catalog team</h1>
+          <p>The community elects its leaders each year to keep the Storage Catalog a welcoming space for everyone.</p>
+          <a className="inline-link" href="#constitution">Read the constitution <ArrowDown size={15} /></a>
+        </header>
+        {groups.map(group => (
+          <section className="team-group" key={group.name}>
+            <h2>{group.name}</h2>
+            <ul>
+              {group.people.map(person => <TeamMember key={person.name} person={person} />)}
+            </ul>
+          </section>
+        ))}
 
-      <main className="mx-auto max-w-5xl space-y-10 px-4 py-12 sm:px-6 lg:px-8">
-        <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">About</p>
-          <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">The people keeping the Storage Catalog thriving</h1>
-          <p className="mt-3 max-w-3xl text-base leading-relaxed text-gray-700 dark:text-gray-200">
-            Our leaders are annually elected by the community to ensure that Storage Catalog remains a welcoming space for everyone.
-          </p>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-2xl font-semibold">CEO</h2>
-          <PersonCard person={ceo} highlight />
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-2xl font-semibold">Board of Directors</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {board.map((person) => (
-              <PersonCard key={person.name} person={person} />
-            ))}
+        <section id="constitution" className="constitution">
+          <div>
+            <h2>Constitution</h2>
+            <nav aria-label="Constitution sections">
+              {constitutionSections.map(({ heading }, i) => (
+                <a href={`#section-${i}`} key={heading}>{heading.split(": ").at(-1)}</a>
+              ))}
+            </nav>
           </div>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-2xl font-semibold">Staff</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {staff.map((person) => (
-              <PersonCard key={person.name} person={person} />
-            ))}
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-2xl font-semibold">Previous leaders</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {previousLeaders.map((person) => (
-              <PersonCard key={person.name} person={person} />
-            ))}
-          </div>
-        </section>
-
-        <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <h2 className="text-2xl font-semibold">Constitution</h2>
-          <div className="space-y-6">
-            {constitutionSections.map((section) => (
-              <article key={section.heading} className="space-y-2">
-                <h3 className="text-lg font-semibold">{section.heading}</h3>
-                {section.body.map((paragraph) => (
-                  <p key={paragraph} className="text-sm leading-relaxed text-gray-700 dark:text-gray-200">
-                    {paragraph}
-                  </p>
-                ))}
+          <div>
+            {constitutionSections.map(({ heading, body }, i) => (
+              <article key={heading} id={`section-${i}`}>
+                <h3>{heading}</h3>
+                {body.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
               </article>
             ))}
           </div>
         </section>
       </main>
-
-        <Footer />
-      </div>
+      <Footer />
     </>
   );
 }

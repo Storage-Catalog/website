@@ -1,124 +1,53 @@
-'use client';
+"use client";
 
-import { prefetchArchiveEntryWithMainImage, prefetchArchiveIndex, prefetchIndexAndLatestPosts } from "@/lib/archive";
-import { ForesightPrefetchLink } from "../ui/ForesightPrefetchLink";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
+import { prefetchArchiveEntryWithMainImage, prefetchArchiveIndex, prefetchIndexAndLatestPosts, type ArchiveListItem } from "@/lib/archive";
 import { getHistoryState } from "@/lib/urlState";
-import { useRouter } from "next/navigation";
+import { isPlainLeftClick } from "@/lib/utils/urls";
+import { channelLabel } from "@/lib/utils/strings";
+import { ArchiveFilterLink } from "../ui/ArchiveFilterLink";
+import { ForesightPrefetchLink } from "../ui/ForesightPrefetchLink";
 
-type Props = {
-  prefetch: boolean;
-  goHome?(): void;
-  resync?(): void;
-}
-
-export function PostNav({ prefetch, goHome, resync }: Props) {
-  const router = useRouter();
-  const [hydrated, setHydrated] = useState(false);
+export function PostNav({ post, fromList }: { post: ArchiveListItem; fromList: boolean }) {
+  const [previous, setPrevious] = useState<string>();
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const id = requestAnimationFrame(() => {
-      setHydrated(true);
-    });
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-
-  let backText = "← Back to archives";
-  const state = hydrated ? getHistoryState() : null;
-  if (state && state.lastPostCode) {
-    backText = `← Back to ${state.lastPostCode}`;
-  }
-
-  const handleBackClick = () => {
-    const state = hydrated ? getHistoryState() : null;
-
-    if (!state || (!state.lastPostCode && !state.archiveListHref)) {
-      router.push("/archives/");
-      return;
-    }
-
-    const backCount = state.backCount || 1;
-    const lastBackCount = state.lastBackCount ? state.lastBackCount - 1 : 0;
-    const total = backCount + lastBackCount;
-    if (total > 1) {
-      window.history.go(-total);
-    } else {
-      window.history.back();
-    }
-  }
-
-  const handleHomeClick = () => {
-    router.push("/archives/");
-  };
+    const frame = requestAnimationFrame(() => setPrevious(getHistoryState().lastPostCode));
+    return () => cancelAnimationFrame(frame);
+  }, [post]);
 
   return (
-    <div data-site-navigation className="mx-auto flex w-full max-w-4xl items-center justify-between">
+    <nav className="post-nav" data-site-navigation aria-label="Design navigation">
       <ForesightPrefetchLink
         href="/archives/"
-        className="rounded-full border px-3 py-1 text-sm transition hover:bg-gray-100 dark:border-gray-800 dark:hover:bg-gray-900"
-        onClick={(event) => {
+        onClick={event => {
+          if (!isPlainLeftClick(event)) return;
+          const state = getHistoryState();
+          if (!state.lastPostCode && !state.archiveListHref) return;
           event.preventDefault();
-          handleBackClick();
-          if (resync) {
-            resync();
-          }
+          const count = (state.backCount || 1) + (state.lastBackCount || 1) - 1;
+          window.history.go(-count);
         }}
-        beforePrefetch={(e) => {
-          const state = hydrated ? getHistoryState() : null;
-
-          if (!state || (!state.lastPostCode && !state.archiveListHref)) {
-            if (!prefetch) {
-              e.cancel();
-            } else {
-              prefetchIndexAndLatestPosts();
-            }
-            return;
-          }
-
-          // prefetch post
-          (async () => {
-            const index = await prefetchArchiveIndex();
-            if (!index) return;
-            const post = index.posts.find((p) => p.entry.codes.includes(state.lastPostCode!));
-            if (post) {
-              prefetchArchiveEntryWithMainImage(post);
-            }
-          })();
-
-          if (!prefetch) {
-            e.cancel();
+        beforePrefetch={event => {
+          if (fromList) event.cancel();
+          if (previous) {
+            prefetchArchiveIndex().then(index => {
+              const match = index?.posts.find(item => item.entry.codes.includes(previous));
+              if (match) prefetchArchiveEntryWithMainImage(match);
+            });
+          } else if (!fromList) {
+            prefetchIndexAndLatestPosts();
           }
         }}
       >
-        {backText}
+        <ArrowLeft size={16} /> {previous ? `Back to ${previous}` : "Archive"}
       </ForesightPrefetchLink>
-      <ForesightPrefetchLink
-        href="/archives/"
-        className="text-sm text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
-        onClick={(event) => {
-          event.preventDefault();
-          if (goHome) {
-            goHome();
-          } else {
-            handleHomeClick();
-          }
-          if (resync) {
-            resync();
-          }
-        }}
-        beforePrefetch={
-          (e) => {
-            if (!prefetch) {
-              e.cancel();
-            } else {
-              prefetchIndexAndLatestPosts();
-            }
-          }
-        }
-      >
-        Archive home
-      </ForesightPrefetchLink>
-    </div>
+      <ChevronRight size={14} />
+      <ArchiveFilterLink field="channels" value={post.channel.code} title={post.channel.description}>
+        {channelLabel(post.channel.name)}
+      </ArchiveFilterLink>
+      <ChevronRight size={14} />
+      <span aria-current="page">{post.entry.codes[0]}</span>
+    </nav>
   );
 }

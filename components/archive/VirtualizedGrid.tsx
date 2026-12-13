@@ -1,147 +1,91 @@
-'use client';
+"use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { PostCard } from "./PostCard";
-import { type ArchiveListItem } from "@/lib/archive";
-import { type GlobalTag, type SortKey } from "@/lib/types";
+import type { ArchiveListItem } from "@/lib/archive";
+import type { GlobalTag, SortKey } from "@/lib/types";
 import { normalize } from "@/lib/utils/strings";
-
-const GRID_GAP = 16;
-const CARD_HEIGHT = 380;
-const SCROLLBAR_FUDGE = 20;
-const ROW_HEIGHT = CARD_HEIGHT + GRID_GAP;
 
 type Props = {
   enabled: boolean;
+  list: boolean;
   posts: ArchiveListItem[];
   sortKey: SortKey;
   globalTags?: GlobalTag[];
-  aiRecommendedCodes?: Record<string, true>;
-  aiRecommendedScores?: Record<string, number>;
+  aiRecommendedScores: Record<string, number>;
   onNavigate?(post: ArchiveListItem, event: MouseEvent<HTMLAnchorElement>): boolean | void;
 };
 
-function getColumnCount(width: number) {
-  const effectiveWidth = width + SCROLLBAR_FUDGE;
-  if (effectiveWidth >= 1536) return 5;
-  if (effectiveWidth >= 1280) return 4;
-  if (effectiveWidth >= 1024) return 3;
-  if (effectiveWidth >= 640) return 2;
-  return 1;
-}
+export function VirtualizedGrid({ enabled, list, posts, sortKey, onNavigate, globalTags, aiRecommendedScores }: Props) {
+  const probe = useRef<HTMLDivElement>(null);
+  const [grid, setGrid] = useState({ columns: 1, height: 244, gap: 12, margin: 0 });
 
-function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(0);
-
+  // CSS owns the dimensions for both static pages and virtual rows. One empty
+  // row gives the exact column count and stride even at non-default zoom.
   useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-
+    const row = probe.current;
+    if (!enabled || !row) return;
     const update = () => {
-      const nextWidth = element.getBoundingClientRect().width;
-      setWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+      const bounds = row.getBoundingClientRect();
+      if (!bounds.width) return;
+      const style = getComputedStyle(row);
+      const columns = style.gridTemplateColumns.split(" ").length;
+      const height = bounds.height;
+      const gap = parseFloat(style.rowGap);
+      const margin = Math.round(bounds.top + window.scrollY);
+      setGrid(prev => prev.columns === columns && prev.height === height && prev.gap === gap && prev.margin === margin
+        ? prev : { columns, height, gap, margin });
     };
-
     update();
-
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", update);
-      return () => window.removeEventListener("resize", update);
-    }
-
     const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+    observer.observe(row);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [enabled, list]);
 
-  return { ref, width };
-}
-
-export function VirtualizedGrid({ enabled, posts, sortKey, onNavigate, globalTags, aiRecommendedCodes = {}, aiRecommendedScores = {} }: Props) {
-  const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
-  const [scrollMargin, setScrollMargin] = useState(0);
-
-  const columnCount = useMemo(() => {
-    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
-    const effectiveWidth = Math.max(width, viewportWidth);
-    return getColumnCount(effectiveWidth);
-  }, [width]);
-
-  const rowCount = useMemo(() => Math.ceil(posts.length / columnCount), [posts.length, columnCount]);
-
-  useLayoutEffect(() => {
-    if (typeof window === "undefined") return;
-    const element = containerRef.current;
-    if (!element) return;
-    const next = element.getBoundingClientRect().top + window.scrollY;
-    setScrollMargin((prev) => (Math.abs(prev - next) > 1 ? next : prev));
-  }, [containerRef]);
-
+  const { columns, height, gap, margin } = grid;
   const virtualizer = useWindowVirtualizer({
-    count: rowCount,
-    estimateSize: () => ROW_HEIGHT,
+    count: Math.ceil(posts.length / columns),
+    estimateSize: () => height,
     overscan: 2,
-    scrollMargin,
-    useFlushSync: false,
+    scrollMargin: margin,
+    gap,
     enabled,
-    initialOffset: 0,
   });
 
-  if (!posts.length) return null;
+  useLayoutEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, columns, height, gap]);
 
   return (
-    <div ref={containerRef} style={{ position: "relative" }}>
-      <div
-        style={{
-          height: `${virtualizer.getTotalSize()}px`,
-          width: "100%",
-          position: "relative",
-        }}
-      >
-        {virtualizer.getVirtualItems().map((item) => {
-          const start = item.index * columnCount;
-          const rowItems = posts.slice(start, start + columnCount);
-          return (
-            <div
-              key={item.key}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                height: `${item.size}px`,
-                transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
-                paddingBottom: GRID_GAP,
-              }}
-            >
-              <div
-                style={{
-                  display: "grid",
-                  gap: GRID_GAP,
-                  gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
-                  alignItems: "stretch",
-                }}
-              >
-                {rowItems.map((p) => (
-                  <div key={`${p.channel.path}/${p.entry.path}`} style={{ height: CARD_HEIGHT }}>
-                    <PostCard
-                      post={p}
-                      onNavigate={onNavigate}
-                      sortKey={sortKey}
-                      globalTags={globalTags}
-                      aiRecommended={(p.entry.codes || []).some((code) => aiRecommendedCodes[normalize(code)])}
-                      aiScore={aiRecommendedScores[normalize(p.entry.codes?.[0] || "")]}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+    <div className="design-grid" style={{ height: virtualizer.getTotalSize() }}>
+      <div ref={probe} className="design-row row-probe" aria-hidden="true" />
+      {virtualizer.getVirtualItems().map(row => {
+        const start = row.index * columns;
+        return (
+          <div
+            key={row.key}
+            data-index={row.index}
+            className="design-row"
+            style={{ transform: `translateY(${row.start - margin}px)` }}
+          >
+            {posts.slice(start, start + columns).map(post => (
+              <PostCard
+                key={post.entry.id}
+                post={post}
+                onNavigate={onNavigate}
+                sortKey={sortKey}
+                globalTags={globalTags}
+                aiScore={aiRecommendedScores[normalize(post.entry.codes[0])]}
+              />
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }

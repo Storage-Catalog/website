@@ -1,91 +1,74 @@
-'use client';
+"use client";
 
-import { clsx } from "@/lib/utils/classNames";
+import { BadgeCheck, Check, CircleCheck, CircleHelp, CircleX, Minus, Star, type LucideIcon } from "lucide-react";
 import { getSpecialTagMeta, sortTagsForDisplay } from "@/lib/utils/tagDisplay";
 import type { GlobalTag, Tag } from "@/lib/types";
-import React from "react";
+import type { CSSProperties } from "react";
+import { ArchiveFilterLink } from "./ArchiveFilterLink";
 
-function buildTagStyle(color?: string): React.CSSProperties | undefined {
-  if (!color) return undefined;
-  return {
-    "--tag-color": color,
-    "--tag-bg-light": `color-mix(in lab, ${color} 12%, white)`,
-    "--tag-bg-dark": `color-mix(in lab, ${color} 18%, black)`,
-    "--tag-text-light": `color-mix(in srgb, ${color} 40%, black)`,
-    "--tag-text-dark": `color-mix(in srgb, ${color} 65%, white)`,
-  } as React.CSSProperties;
+const icons: Record<string, LucideIcon> = {
+  Functional: CircleCheck,
+  Recommended: Star,
+  "Independently Tested": BadgeCheck,
+  Broken: CircleX,
+  Untested: CircleHelp,
+};
+
+function tagDetails(name: string, globalTags?: GlobalTag[]) {
+  const meta = getSpecialTagMeta(name, globalTags);
+  const Icon = icons[name];
+  const style = meta?.color ? { "--tag-color": meta.color } as CSSProperties : undefined;
+  const icon = Icon ? <Icon size={14} /> : meta?.icon ? <span aria-hidden>{meta.icon}</span> : null;
+  return { style, icon };
 }
 
 export type TagChipProps = {
   tag: Tag;
   state: -1 | 0 | 1;
   count?: number;
+  row?: boolean;
   onToggle?(rightClick: boolean): void;
   globalTags?: GlobalTag[];
 };
 
-export function TagChip({
-  tag,
-  state,
-  count,
-  onToggle,
-  globalTags,
-}: TagChipProps) {
-  const meta = getSpecialTagMeta(tag.name, globalTags);
-  const metaStyle = meta?.color ? buildTagStyle(meta.color) : undefined;
-  const base = "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors";
-  const cls =
-    state === 1
-      ? meta
-        ? "text-[color:var(--tag-text-light)] bg-[var(--tag-color)]"
-        : "bg-blue-600 text-white border-blue-600 shadow-sm"
-      : state === -1
-        ? "bg-red-600 text-white border-red-600 shadow-sm"
-        : meta
-          ? "text-[color:var(--tag-text-light)] dark:text-[color:var(--tag-text-dark)] bg-[var(--tag-bg-light)] dark:bg-[var(--tag-bg-dark)]"
-          : "text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-900";
+export function TagChip({ tag, state, count, onToggle, globalTags, row }: TagChipProps) {
+  const { style, icon } = tagDetails(tag.name, globalTags);
   return (
     <button
-      onClick={(e) => {
-        e.preventDefault();
-        if (onToggle) onToggle(e.type === "contextmenu");
+      type="button"
+      className={row ? "tag-chip tag-row" : "tag-chip"}
+      data-state={state}
+      aria-pressed={state !== 0}
+      onClick={(event) => onToggle?.(event.shiftKey || state === -1)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onToggle?.(true);
       }}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        if (onToggle) onToggle(true);
-      }}
-      className={clsx(base, cls)}
-      style={metaStyle}
-      title={state === -1 ? "Excluded" : state === 1 ? "Included" : "Not selected"}
+      style={style}
+      title={`${tag.name} · ${state === -1 ? "Excluded" : state === 1 ? "Included" : "Right-click or Shift-click to exclude"}`}
     >
-      {meta?.icon && <span className="text-[12px]">{meta.icon}</span>}
-      <span>{tag.name}</span>
-      {typeof count === "number" && <span className="rounded bg-black/10 px-1 text-[10px] dark:bg-white/10">{count}</span>}
+      {state === -1 ? <><Minus size={14} /><span className="sr-only">Excluded</span></> :
+        row && state === 1 ? <Check size={15} strokeWidth={2.6} /> : icon}
+      <span className="tag-text">{tag.name}</span>
+      {typeof count === "number" && <small>{count}</small>}
     </button>
   );
 }
 
-export function TagPill({ name, globalTags }: { name: string; globalTags?: GlobalTag[] }) {
-  const meta = getSpecialTagMeta(name, globalTags);
-  const metaStyle = meta?.color ? buildTagStyle(meta.color) : undefined;
-  const base = "inline-flex h-5 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold leading-none whitespace-nowrap";
-  const cls = meta
-    ? "text-[color:var(--tag-text-light)] dark:text-[color:var(--tag-text-dark)] bg-[var(--tag-bg-light)] dark:bg-[var(--tag-bg-dark)]"
-    : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
-  return (
-    <span className={clsx(base, cls)} style={metaStyle}>
-      {meta?.icon && <span className="text-[12px]">{meta.icon}</span>}
-      <span>{name}</span>
-    </span>
-  );
+export function TagPill({ name, globalTags, link }: { name: string; globalTags?: GlobalTag[]; link?: boolean }) {
+  const { style, icon } = tagDetails(name, globalTags);
+  const label = <>{icon}<span className="tag-text">{name}</span></>;
+  return link ? (
+    <ArchiveFilterLink field="tags" value={name} className="tag-label" style={style}>{label}</ArchiveFilterLink>
+  ) : <span className="tag-label" style={style} title={name}>{label}</span>;
 }
 
 export function TagList({ tags, globalTags }: { tags: string[]; globalTags?: GlobalTag[] }) {
   if (!tags?.length) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-1">
+    <div className="tag-list">
       {sortTagsForDisplay(tags, globalTags).map((name) => (
-        <TagPill key={name} name={name} globalTags={globalTags} />
+        <TagPill key={name} name={name} globalTags={globalTags} link />
       ))}
     </div>
   );

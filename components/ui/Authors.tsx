@@ -3,16 +3,16 @@
 import Image from "next/image";
 import type { Author } from "@/lib/types";
 import { getAuthorIconURL, getAuthorName } from "@/lib/utils/authors";
-import React from "react";
+import { ArchiveFilterLink } from "./ArchiveFilterLink";
 
 export function AuthorsLine({ authors }: { authors: Author[] }) {
   const visible = authors?.filter((a) => !a.dontDisplay) || [];
   if (!visible.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-      <span className="font-medium">Authors:</span>
+    <div className="post-authors">
+      <span>By</span>
       {visible.map((a, i) => (
-        <AuthorInline key={`au-${i}`} a={a} />
+        <AuthorInline key={`au-${i}`} a={a} filter />
       ))}
     </div>
   );
@@ -22,8 +22,8 @@ export function EndorsersLine({ endorsers }: { endorsers: Author[] }) {
   const vis = endorsers || [];
   if (!vis.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-      <span className="font-medium">Endorsed by:</span>
+    <div className="post-authors">
+      <span>Endorsed by</span>
       {vis.map((a, i) => (
         <AuthorInline key={`en-${i}`} a={a} />
       ))}
@@ -31,24 +31,24 @@ export function EndorsersLine({ endorsers }: { endorsers: Author[] }) {
   );
 }
 
-export function AuthorInline({ a }: { a: Author }) {
+export function AuthorInline({ a, filter }: { a: Author; filter?: boolean }) {
   const name = getAuthorName(a);
   const iconURL = getAuthorIconURL(a);
 
+  const avatar = iconURL ? (
+    <Image src={iconURL} alt="" width={21} height={21} unoptimized />
+  ) : <span aria-hidden="true" className="avatar">{name?.trim()[0]?.toUpperCase() || "?"}</span>;
+
   return (
-    <span className="inline-flex items-center gap-1 text-sm text-gray-800 dark:text-gray-100">
-      {iconURL ? (
-        <Image src={iconURL} alt="" className="h-4 w-4 rounded-full" width={16} height={16} unoptimized />
-      ) : (
-        <span className="inline-block h-4 w-4 rounded-full bg-gray-300" />
-      )}
-      {a.url ? (
-        <a href={a.url} target="_blank" rel="noreferrer" className="hover:underline">
-          {name}
-        </a>
-      ) : (
-        name
-      )}
+    <span className="post-author">
+      {a.url && filter ? (
+        <a href={a.url} target="_blank" rel="noreferrer" aria-label={`${name} profile`} title={`${name} profile`}>{avatar}</a>
+      ) : avatar}
+      {filter ? (
+        <ArchiveFilterLink field="authors" value={name} className="author-link">{name}</ArchiveFilterLink>
+      ) : a.url ? (
+        <a href={a.url} target="_blank" rel="noreferrer" className="hover:underline">{name}</a>
+      ) : name}
     </span>
   );
 }

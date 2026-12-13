@@ -16,13 +16,29 @@ type DictionaryUrlOptions = {
   sort?: "az" | "updated";
 };
 
+/** Use the same destination categories during static export and hydration. */
+export function referenceKind(href: string) {
+  let url: URL;
+  try {
+    url = new URL(href, siteConfig.siteUrl + "/");
+  } catch {
+    return "external";
+  }
+  if (url.origin !== siteConfig.siteOrigin) {
+    return /(^|\.)(discord\.com|discord\.gg|discordapp\.com)$/i.test(url.hostname) ? "discord" : "external";
+  }
+  if (url.searchParams.get("did") || getDictionarySlugInfo(url).slug) return "definition";
+  if (getArchiveSlugInfo(url).slug) return "design";
+  return "internal";
+}
+
 export function getArchiveSlugInfo(url: URL, basePath: string = siteConfig.basePath || ""): ArchiveSlugInfo {
   const rawPath = url.pathname;
   const normalizedPath = basePath && rawPath.startsWith(basePath) ? rawPath.slice(basePath.length) : rawPath;
   if (normalizedPath === "/archives" || normalizedPath === "/archives/") {
     return { slug: null, isArchiveRoot: true };
   }
-  if (!normalizedPath.startsWith("/archives/")) {
+  if (!normalizedPath.startsWith("/archives/") || /^\/archives\/page\/\d+\/?$/.test(normalizedPath)) {
     return { slug: null, isArchiveRoot: false };
   }
   const slugSegment = normalizedPath.replace("/archives/", "").replace(/\/+$/, "");
@@ -34,6 +50,11 @@ export function getArchiveSlugInfo(url: URL, basePath: string = siteConfig.baseP
   } catch {
     return { slug: slugSegment, isArchiveRoot: false };
   }
+}
+
+export function isPlainLeftClick(event?: React.MouseEvent<HTMLAnchorElement>) {
+  if (!event) return true;
+  return !(event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0);
 }
 
 export function getURLFromMouseEvent(event: React.MouseEvent<HTMLAnchorElement, MouseEvent>): URL | null {

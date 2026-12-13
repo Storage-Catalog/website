@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { HeaderBar } from "../layout/HeaderBar";
+import { CatalogSearch } from "../ui/CatalogSearch";
 import { ArchivePostView } from "./ArchivePostView";
 import { ArchiveListView } from "./ArchiveListView";
 import { useArchiveData } from "@/hooks/useArchiveData";
@@ -13,9 +14,9 @@ import { DEFAULT_GLOBAL_TAGS, type GlobalTag } from "@/lib/types";
 import { siteConfig } from "@/lib/siteConfig";
 import { Footer } from "@/components/layout/Footer";
 import { getArchiveSlugInfo } from "@/lib/utils/urls";
-import { normalize } from "@/lib/utils/strings";
-import { ensureEmbeddingsLoaded, getScores } from "@/lib/semanticSearch";
 import { useEmbed } from "../embed/EmbedProvider";
+import { ArchiveNavigation } from "../ui/ArchiveFilterLink";
+import { buildHistoryState } from "@/lib/urlState";
 
 type Props = {
   initialArchive: ArchiveIndex;
@@ -23,8 +24,6 @@ type Props = {
   pageSize: number;
   pageCount?: number;
 };
-
-const ARCHIVE_EMBEDDINGS_KEY = "archive-embeddings";
 
 let hasHydratedArchiveShell = false;
 
@@ -36,26 +35,25 @@ export function ArchiveShell({
 }: Props) {
   const router = useRouter();
   const { registerNavigation } = useEmbed();
-  useEffect(() => registerNavigation((href) => {
+  const navigate = useCallback((href: string) => {
     // Paginated routes need new server props when returning to the root list.
     if (pageNumber > 0) {
       router.push(href);
       return;
     }
-    window.history.pushState(window.history.state, "", href);
+    if (new URL(href, window.location.href).href !== window.location.href) {
+      if (getArchiveSlugInfo(new URL(window.location.href)).isArchiveRoot) {
+        window.history.replaceState({ ...window.history.state, archiveScrollY: window.scrollY }, "");
+      }
+      window.history.pushState({ ...buildHistoryState({}), archiveScrollY: 0 }, "", href);
+    }
     window.dispatchEvent(new PopStateEvent("popstate"));
     window.scrollTo(0, 0);
-  }), [registerNavigation, pageNumber, router]);
+  }, [pageNumber, router]);
+  useEffect(() => registerNavigation(navigate), [registerNavigation, navigate]);
 
   const [hydrated, setHydrated] = useState(hasHydratedArchiveShell);
   const [isArchivePostURL, setIsArchivePostURL] = useState(false);
-  const [aiSearchAvailable, setAiSearchAvailable] = useState(false);
-  const [semanticSearch, setSemanticSearch] = useState<{ query: string; scoreById: Record<string, number> } | null>(null);
-  const [semanticForceDisabled, setSemanticForceDisabled] = useState(false);
-  const [aiWorkerRequested, setAiWorkerRequested] = useState(false);
-  const [archiveSearchFocused, setArchiveSearchFocused] = useState(false);
-  const pendingQueryRef = useRef<string>("");
-  
   useEffect(() => {
     hasHydratedArchiveShell = true;
 
@@ -78,31 +76,12 @@ export function ArchiveShell({
     };
   }, []);
 
-  useEffect(() => {
-    if (!aiWorkerRequested) return;
-    let cancelled = false;
-    ensureEmbeddingsLoaded(ARCHIVE_EMBEDDINGS_KEY, "embeddings.json")
-      .then(() => {
-        if (!cancelled) setAiSearchAvailable(true);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAiSearchAvailable(false);
-          setSemanticSearch(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [aiWorkerRequested]);
-
   const { posts, channels, error, config, refreshArchiveIndex } = useArchiveData({ initial: initialArchive });
   const archiveConfig = config ?? initialArchive.config;
   const globalTags = useMemo<GlobalTag[]>(
     () => archiveConfig.globalTags?.length ? archiveConfig.globalTags : DEFAULT_GLOBAL_TAGS,
     [archiveConfig.globalTags],
   );
-  const sidebarShellRef = useRef<HTMLElement | null>(null);
   const archiveRootHref = `${siteConfig.basePath || ""}/archives/`;
 
 
@@ -127,97 +106,31 @@ export function ArchiveShell({
     isPostOpen,
     isArchivePostURL,
     hydrated,
-    semanticSearch: {
-      enabled: aiSearchAvailable,
-      query: semanticSearch?.query ?? "",
-      scoreById: semanticSearch?.scoreById ?? {},
-      forceDisabled: semanticForceDisabled,
-    },
   });
-
-  useEffect(() => {
-    if (aiWorkerRequested) return;
-    if (filters.search.q.trim()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAiWorkerRequested(true);
-    }
-  }, [aiWorkerRequested, filters.search.q]);
-
-  useEffect(() => {
-    if (!aiSearchAvailable) return;
-    const trimmed = filters.search.q.trim();
-    if (!trimmed) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSemanticSearch(null);
-      return;
-    }
-    const timeout = setTimeout(() => {
-      pendingQueryRef.current = trimmed;
-      getScores(ARCHIVE_EMBEDDINGS_KEY, trimmed)
-        .then((scores) => {
-          const scoreById: Record<string, number> = {};
-          scores.forEach((entry) => {
-            scoreById[normalize(entry.identifier)] = entry.score;
-          });
-          setSemanticSearch({ query: pendingQueryRef.current, scoreById });
-        })
-        .catch(() => {
-          setSemanticSearch(null);
-        });
-    }, 100);
-
-    return () => clearTimeout(timeout);
-  }, [filters.search.q, aiSearchAvailable]);
 
   const handleArchiveHomeClick = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => {
     e.preventDefault();
     filters.reset();
     refreshArchiveIndex();
-    const sidebar = sidebarShellRef.current;
-    if (sidebar) sidebar.scrollTo({ top: 0 });
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0 });
-    }
+    window.scrollTo(0, 0);
   };
 
-  useEffect(() => {
-    const el = sidebarShellRef.current;
-    if (!el) return;
-    if (el.scrollTop !== 0) el.scrollTo({ top: 0 });
-  }, [
-    filters.authors.selected,
-    filters.channels.selected,
-    filters.tags.state,
-    filters.tags.mode,
-    filters.results.filtered.length,
-  ]);
-
+  const visible = !isPostOpen && !isArchivePostURL;
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-
-      {(!isPostOpen && !isArchivePostURL) ? (
-        <HeaderBar
-          siteName={siteConfig.siteName}
-          view="archive"
-          logoSrc={siteConfig.logoSrc}
-          discordInviteUrl={siteConfig.discordInviteUrl}
-          filters={filters}
-          aiSearchAvailable={aiSearchAvailable}
-          aiSearchApplied={filters.semantic.applied}
-          onAiSearchToggle={() => {
-            if (!aiSearchAvailable) return;
-            setSemanticForceDisabled((prev) => !prev);
-          }}
-          onArchiveSearchFocus={() => {
-            setArchiveSearchFocused(true);
-            setAiWorkerRequested(true);
-          }}
-          onArchiveSearchBlur={() => setArchiveSearchFocused(false)}
-          archiveSearchFocused={archiveSearchFocused}
-          onLogoClick={handleArchiveHomeClick}
-          onArchiveClick={handleArchiveHomeClick}
-        />
-      ) : null}
+    <ArchiveNavigation.Provider value={pageNumber === 0 ? navigate : null}>
+      <HeaderBar
+        fadeOnScroll={isPostOpen}
+        search={visible && (
+          <CatalogSearch
+            placeholder="Search designs, codes or authors"
+            value={filters.search.q}
+            onChange={filters.search.setQ}
+            onCommit={filters.search.commitSearch}
+            related={filters.semantic}
+          />
+        )}
+        onArchiveClick={isPostOpen ? (event) => { event.preventDefault(); goHome(); } : pageNumber === 0 ? handleArchiveHomeClick : undefined}
+      />
 
       {isPostOpen ? (
         <ArchivePostView
@@ -228,13 +141,11 @@ export function ArchiveShell({
           globalTags={globalTags}
           archiveConfig={archiveConfig}
           onLinkClick={onLinkClick}
-          goHome={goHome}
         />
       ) : null}
 
       <ArchiveListView
-        visible={!isPostOpen && !isArchivePostURL}
-        sidebarRef={sidebarShellRef}
+        visible={visible}
         channelsList={channels}
         filters={filters}
         error={error}
@@ -242,7 +153,6 @@ export function ArchiveShell({
         pageSize={pageSize}
         pageNumber={pageNumber}
         hydrated={hydrated}
-        totalPosts={posts.length}
         onNavigate={(post, event) => {
           filters.search.commitSearch();
           return openPostFromList(post, event);
@@ -251,6 +161,6 @@ export function ArchiveShell({
 
 
       <Footer />
-    </div>
+    </ArchiveNavigation.Provider>
   );
 }

@@ -20,8 +20,8 @@ export function PostAcknowledgements({
   if (!acknowledgements.length) return null;
 
   return (
-    <div>
-      <h4 className="mb-2 text-xl font-semibold tracking-wide text-gray-600 dark:text-gray-300">Acknowledgements</h4>
+    <section className="post-acknowledgements">
+      <h2>Acknowledgements</h2>
       <ul className="space-y-2 text-sm">
         {acknowledgements.map((a, i) => {
           const author = a as Author;
@@ -40,11 +40,11 @@ export function PostAcknowledgements({
                 {iconURL ? (
                   <Image src={iconURL} alt="" className="h-6 w-6 rounded-full object-cover" width={24} height={24} unoptimized />
                 ) : (
-                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-semibold text-[var(--muted)] dark:bg-gray-800 dark:text-gray-400">
                     {name.trim().charAt(0).toUpperCase() || "?"}
                   </span>
                 )}
-                <span className="whitespace-nowrap">
+                <span className="wrap-anywhere">
                   {url ? (
                     <a href={url} target="_blank" rel="noreferrer" className="hover:underline">
                       {name}
@@ -53,15 +53,15 @@ export function PostAcknowledgements({
                     name
                   )}
                 </span>
-                {handle ? <span className="shrink-0 text-xs font-normal text-gray-500">@{handle}</span> : null}
+                {handle ? <span className="shrink-0 text-xs font-normal text-[var(--muted)]">@{handle}</span> : null}
               </div>
-              <div className="min-w-0 text-gray-700 dark:text-gray-300">
+              <div className="reading-text min-w-0">
                 <MarkdownText text={decorated} onLinkClick={onLinkClick} />
               </div>
             </li>
           );
         })}
       </ul>
-    </div>
+    </section>
   );
 }
