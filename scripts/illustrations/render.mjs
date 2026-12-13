@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { renderJukebox } from "./jukebox.mjs";
 import { renderSorter } from "./sorter.mjs";
 import { renderSubjects } from "./subjects.mjs";
 
@@ -18,8 +19,8 @@ const {
     only: { type: "string", default: "all" },
   },
 });
-if (!["all", "sorter", "subjects", "lettering"].includes(only)) {
-  throw new Error("Expected --only sorter, --only subjects or --only lettering");
+if (!["all", "sorter", "subjects", "lettering", "jukebox"].includes(only)) {
+  throw new Error("Expected --only sorter, subjects, lettering or jukebox");
 }
 
 function python(script, ...args) {
@@ -54,6 +55,9 @@ try {
   }
   if (only === "all" || only === "subjects") {
     await renderSubjects(await folder("public/subjects"));
+  }
+  if (only === "all" || only === "jukebox") {
+    await renderJukebox(await folder("public/classes"));
   }
 
   // Never modify tracked assets in check mode. Generate all requested files
