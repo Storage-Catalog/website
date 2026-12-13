@@ -2,6 +2,7 @@
 // Y pointing north, and a shared orthographic camera for the three slices.
 import sharp from "sharp";
 import { createDrawing } from "./pen.mjs";
+import { outlets, diodeTorches } from "./geometry.mjs";
 import { renderShadow } from "./shadow.mjs";
 
 const scale = 2.55,
@@ -22,18 +23,34 @@ const names = ["clock", "routing", "storage"];
 function plates(model, dark) {
   const panels = [];
   const boxes = [];
-  const { canvas, ctx, line, ink, c, pick, cube, stroke, plate, dot, jitter, add, r, rand, withSavedSeed } =
-    createDrawing({
-      cw,
-      ch,
-      proj,
-      scale,
-      dark,
-      sketch: 1.55,
-      recordBox(x, y, z, w, d, h) {
-        if (!dark) boxes.push([x, y, z, w, d, h]);
-      },
-    });
+  const {
+    canvas,
+    ctx,
+    line,
+    ink,
+    c,
+    pick,
+    cube,
+    stroke,
+    plate,
+    dot,
+    jitter,
+    add,
+    r,
+    rand,
+    withSavedSeed,
+    wash,
+  } = createDrawing({
+    cw,
+    ch,
+    proj,
+    scale,
+    dark,
+    sketch: 1.55,
+    recordBox(x, y, z, w, d, h) {
+      if (!dark) boxes.push([x, y, z, w, d, h]);
+    },
+  });
   function chest(x, y, z, q) {
     const along = q.facing === "west" || q.facing === "east";
     const w = along || q.type === "single" ? 0.875 : 1.875,
@@ -97,35 +114,44 @@ function plates(model, dark) {
         1.25,
       );
   }
-  function hopper(x, y, z, q) {
-    const a = dark ? ["#536587", "#26314c", "#7295bb"] : ["#55586c", "#353948", "#818496"];
-    const t = q.facing;
-    let side = t === "east" || t === "west";
-    if (t === "down") cube(x + 0.37, y + 0.37, z, 0.26, 0.26, 0.31, a, 1.2, "metal");
-    else
-      cube(
-        x + (side ? (t === "east" ? 0.64 : 0) : 0.37),
-        y + (side ? 0.37 : t === "north" ? 0.64 : 0),
-        z + 0.28,
-        side ? 0.36 : 0.26,
-        side ? 0.26 : 0.36,
-        0.26,
-        a,
-        1,
+  function hopper(x, y, z, { facing }) {
+    const metal = dark ? ["#536587", "#26314c", "#7295bb"] : ["#55586c", "#353948", "#818496"];
+    const inFront = facing === "south" || facing === "east";
+    function outlet() {
+      const [dx, dy, dz, w, d, h] = outlets[facing].map((n) => n / 16);
+      const tube = cube(
+        x + dx,
+        y + dy,
+        z + dz,
+        w,
+        d,
+        h,
+        dark ? ["#85a1c0", "#445b78", "#bbd9ff"] : ["#8d93a9", "#565b72", "#bbc1cf"],
+        1.5,
         "metal",
       );
+      if (inFront) {
+        const end = facing === "south" ? tube.s : tube.e;
+        plate(end, 0.135, 0.13, 0.73, 0.74, "#1a1d28", 0.85);
+        line(end(0.06, 0.07), end(0.93, 0.06), 0.83, "#e3ecff");
+      }
+    }
+    // Painter's order matters here. Drawing every outlet first hides the
+    // chest-facing ones behind their own funnel in the separated view.
+    if (!inFront) outlet();
     cube(
-      x + 0.1875,
-      y + 0.1875,
-      z + 0.25,
-      0.625,
-      0.625,
-      0.44,
+      x + 3 / 16,
+      y + 3 / 16,
+      z + 4 / 16,
+      10 / 16,
+      10 / 16,
+      6 / 16,
       dark ? ["#425170", "#253249", "#506894"] : ["#505366", "#303340", "#5d6473"],
       1.32,
       "metal",
     );
-    const box = cube(x, y, z + 0.625, 1, 1, 0.375, a, 1.22, "metal");
+    if (inFront) outlet();
+    const box = cube(x, y, z + 10 / 16, 1, 1, 6 / 16, metal, 1.22, "metal");
     plate(box.t, 0.13, 0.13, 0.74, 0.74, "#202331", 1);
     line(box.s(0.05, 0.17), box.s(0.94, 0.15), 0.83, "#d3c9c5", 0.58);
   }
@@ -145,6 +171,27 @@ function plates(model, dark) {
     plate(s, 0.18, 0.32, 0.64, 0.38, "#383c4a", 0.9);
     plate(s, 0.33, 0.18, 0.34, 0.64, "#2b2e38", 0.8);
     line(s(0.14, 0.12), s(0.82, 0.12), 1.1, "#f3eff0", 0.68);
+    // Stamp direction into each visible side, keeping the actual output face
+    // clear. Coordinates are local to the face, so perspective is automatic.
+    const mark = (at) => {
+      const arrow = [
+        [0.5, 0.16],
+        [0.85, 0.54],
+        [0.61, 0.54],
+        [0.61, 0.84],
+        [0.39, 0.84],
+        [0.39, 0.54],
+        [0.15, 0.54],
+      ].map(([u, v]) => (q.facing === "up" ? at(u, v) : at(1 - v, u)));
+      wash(
+        arrow.map((pt) => add(pt, [0, 1.45])),
+        dark ? "#10172b" : "#ebefff",
+        0.72,
+      );
+      wash(arrow, dark ? "#bdd8f5" : "#292b38", 0.98);
+    };
+    mark(f.s);
+    mark(q.facing === "up" ? f.e : f.t);
   }
   function dust(x, y, z, q) {
     let on = q.power !== "0";
@@ -183,8 +230,7 @@ function plates(model, dark) {
     for (let i = 0; i < 9; i++) dot(P(r(0.25, 0.74), r(0.31, 0.7)), r(0.3, 1.4), on ? "#cb210d" : "#7d3526");
   }
   function signal(x, y, z, q) {
-    const on = q.powered === "true",
-      com = q.name === "comparator";
+    const on = q.powered === "true";
     const base = cube(
       x,
       y,
@@ -196,30 +242,13 @@ function plates(model, dark) {
       0.8,
       "plain",
     );
-    let coords = com
-      ? [
-          [0.25, 0.7],
-          [0.75, 0.7],
-          [0.5, 0.23],
-        ]
-      : [
-          [0.5, 0.8],
-          [0.5, 0.12 * Number(q.delay) + 0.1],
-        ];
-    coords = coords
-      .map(([a, b]) => {
-        return q.facing === "north"
-          ? [1 - a, 1 - b]
-          : q.facing === "east"
-            ? [1 - b, a]
-            : q.facing === "west"
-              ? [b, 1 - a]
-              : [a, b];
-      })
-      .sort((a, b) => b[1] - a[1] + (a[0] - b[0]) * 0.7);
-    for (const [i, j] of coords) {
-      let pt = proj(x + i, y + j, z + 0.13);
-      stroke(base.t(0.5, 0.5), pt, on ? "#ff3423" : "#721717", 2.62);
+    const lights = diodeTorches(q);
+    for (const { x: i, y: j } of lights) {
+      stroke(base.t(0.5, 0.5), proj(x + i, y + j, z + 0.13), on ? "#ff3423" : "#721717", 2.62);
+    }
+    // Paint the far torches before the ones nearer the camera.
+    lights.sort((a, b) => (a.x - b.x) * 0.809017 - (a.y - b.y) * 0.587785);
+    for (const { x: i, y: j, lit } of lights) {
       cube(
         x + i - 0.065,
         y + j - 0.065,
@@ -227,16 +256,16 @@ function plates(model, dark) {
         0.13,
         0.13,
         0.21,
-        on ? ["#fa3721", "#b12512", "#ffdb67"] : ["#733230", "#652821", "#be2010"],
+        lit ? ["#fa3721", "#b12512", "#ffdb67"] : ["#733230", "#652821", "#be2010"],
         0.72,
       );
-      if (on && dark) {
+      if (lit && dark) {
         ctx.save();
         ctx.shadowColor = "#fc1508";
         ctx.shadowBlur = scale * 8;
         dot(proj(x + i, y + j, z + 0.34), 2.8, "#ffeb92");
         ctx.restore();
-      } else if (on) dot(proj(x + i, y + j, z + 0.34), 1.9, "#ffebb1");
+      } else if (lit) dot(proj(x + i, y + j, z + 0.34), 1.9, "#ffebb1");
     }
   }
   function torch(x, y, z, q) {

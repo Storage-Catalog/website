@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "render": "node render.mjs",
-    "verify": "node render.mjs --check"
+    "verify": "node --test geometry.test.mjs && node render.mjs --check"
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",

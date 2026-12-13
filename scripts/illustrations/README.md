@@ -12,7 +12,7 @@ npm --prefix scripts/illustrations run render
 npm --prefix scripts/illustrations run verify
 ```
 
-`verify` draws into a temporary directory and compares every output byte for byte. It exits with a nonzero status if any file is missing or differs. Native graphics libraries can produce small differences between platforms. The original renders were made on macOS.
+`verify` tests the components’ directions, then draws into a temporary directory and compares every output byte for byte. It exits with a nonzero status if any file is missing or differs. Native graphics libraries can produce small differences between platforms. The original renders were made on macOS.
 
 To redraw one group, pass `-- --only lettering`, `-- --only subjects`, or `-- --only sorter` to either command. Only the sorter needs an archive download. After installing the dependencies, you can also use the original file offline.
 
