@@ -14,7 +14,7 @@ npm --prefix scripts/illustrations run verify
 
 `verify` tests the components’ directions, then draws into a temporary directory and compares every output byte for byte. It exits with a nonzero status if any file is missing or differs. Native graphics libraries can produce small differences between platforms. The original renders were made on macOS.
 
-To redraw one group, pass `-- --only lettering`, `-- --only subjects`, or `-- --only sorter` to either command. Only the sorter needs an archive download. After installing the dependencies, you can also use the original file offline.
+To redraw one group, pass `-- --only lettering`, `-- --only subjects`, `-- --only layout`, or `-- --only sorter` to either command. Only the sorter needs an archive download. After installing the dependencies, you can also use the original file offline.
 
 ```sh
 npm --prefix scripts/illustrations run render -- --only sorter --schematic /path/to/MF005_Tiny_SlotRes_MIS_Wall_Fixed.litematic
@@ -26,4 +26,5 @@ npm --prefix scripts/illustrations run render -- --only sorter --schematic /path
 - `pen.mjs` draws seeded ink strokes, material textures, and hatching. `sorter.mjs` uses the wall's block states to draw the storage, routing, and clock layers twice. Both palettes share the daylight crop. `components/home/plates.json` records the dimensions and offsets used by the homepage.
 - `shadow.mjs` projects the same block geometry onto the glass plane under two soft light sources. The scene uses a 54° azimuth and 23° elevation. If you move the camera, update the projection and origin in `app/styles/home.css` too. The glass tile itself is hand-authored SVG in `public/world/glass.svg`.
 - `subjects.mjs` draws the six archive topics. It exports a single row of stills and separate eight-frame strips for interaction. The sheet order matches the subjects in `app/page.tsx`. Keep the frame count in sync with the CSS in `app/styles/home.css`.
+- `layout.mjs` draws the three rows of wood, stone and mineral samples for the Item Layout Tool preview.
 - `lettering.py` holds the pen outlines for the title. The font contains only the letters in “Minecraft Storage Catalog”.
