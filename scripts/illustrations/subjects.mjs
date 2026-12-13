@@ -7,6 +7,7 @@ const cw = 270,
   ch = 214;
 function frame(name, progress) {
   let ax, ay, az, origin;
+  const blockView = [31, 23]; // Shared azimuth and elevation for the two cube icons.
   function camera(size, base = 175, angle = 34, elevation = 24, x = 135) {
     const a = (angle * PI) / 180,
       b = (elevation * PI) / 180;
@@ -289,7 +290,7 @@ function frame(name, progress) {
     }
   }
   function shulker(p) {
-    camera(103, 166, 31, 23);
+    camera(103, 166, ...blockView);
     const x = -0.5,
       y = -0.5;
     shade(-0.02, -0.05, 1.12, 1.04, 0.95);
@@ -465,7 +466,7 @@ function frame(name, progress) {
   // A wall-mounted lever directly powers the solid support block.
   // The torch it supports lights when the lever is off.
   function inverter(progress) {
-    camera(94, 173, 39, 21, 143);
+    camera(94, 170, ...blockView, 139);
     shade(0, 0, 1.16, 1.1, 0.82);
     const block = cube(-0.5, -0.5, 0, 1, 1, 1, ["#c6cbd2", "#949fae", "#f5f7fb"], 2.4, "stone");
     for (const side of [block.s, block.e]) {
