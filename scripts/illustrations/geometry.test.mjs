@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diodeTorches, outlets } from "./geometry.mjs";
+import { diodeTorches, outlets, sorterLayer } from "./geometry.mjs";
+
+test("both input chest halves, their hopper and the first dropper move together", () => {
+  assert.equal(sorterLayer(0, 0, 3), "routing");
+  assert.equal(sorterLayer(0, 1, 3), "routing");
+  assert.equal(sorterLayer(0, 1, 2), "routing");
+  assert.equal(sorterLayer(0, 2, 2), "routing");
+  assert.equal(sorterLayer(10, 1, 0), "routing"); // overflow chest
+  assert.equal(sorterLayer(0, 1, 4), "storage"); // test items
+  assert.equal(sorterLayer(0, 1, 5), "storage");
+  assert.equal(sorterLayer(2, 1, 3), "storage"); // first storage double chest
+  assert.equal(sorterLayer(0, 3, 2), "clock"); // input comparator
+});
 
 test("the routing wall's south-facing hoppers end at the chest layer", () => {
   const [x, y, z, width, depth, height] = outlets.south;

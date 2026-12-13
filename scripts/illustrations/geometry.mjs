@@ -6,6 +6,15 @@ const directions = {
   east: [1, 0],
 };
 
+// MF005 extends the routing wall (y=2) toward the viewer at both ends.
+// The input double chest and hopper feed its first dropper at (0, 2, 2).
+// The two single chests above the inlet hold test items and stay with storage.
+export function sorterLayer(x, y, z) {
+  const inlet = x === 0 && ((z === 3 && (y === 0 || y === 1)) || (z === 2 && y === 1));
+  if (inlet || z === 0 || y === 2) return "routing";
+  return y > 2 ? "clock" : "storage";
+}
+
 // From the outer nozzle face to the funnel, as [x, y, z, width, depth, height].
 export const outlets = {
   south: [6, 0, 4, 4, 3, 4],

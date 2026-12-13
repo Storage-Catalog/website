@@ -2,7 +2,7 @@
 // Y pointing north, and a shared orthographic camera for the three slices.
 import sharp from "sharp";
 import { createDrawing } from "./pen.mjs";
-import { outlets, diodeTorches } from "./geometry.mjs";
+import { outlets, diodeTorches, sorterLayer } from "./geometry.mjs";
 import { renderShadow } from "./shadow.mjs";
 
 const scale = 2.55,
@@ -390,19 +390,17 @@ function plates(model, dark) {
           : "rock";
     cube(x, y, z, 1, 1, 1, cols[b], 1.58, tex);
   }
-  // Paint back to front, one complete layer at a time. The bottom chest
-  // sits in front of the wall but travels with the routing mechanism.
+  // Paint back to front, one complete layer at a time.
   const [width, height, depth] = model.size;
   for (let part = 0; part < names.length; part++) {
     ctx.clearRect(0, 0, cw + 1, ch + 1);
     for (let z = 0; z < height; z++)
       for (let v = 0; v < depth; v++)
         for (let x = 0; x < width; x++) {
-          let group = z === 0 ? 1 : v < 5 ? 0 : v === 5 ? 1 : 2;
-          if (group !== part) continue;
+          const y = depth - 1 - v;
+          if (sorterLayer(x, y, z) !== names[part]) continue;
           const q = model.palette[model.indices[x + width * (v + depth * z)]],
-            b = q.name,
-            y = depth - 1 - v;
+            b = q.name;
           if (b === "air") continue;
 
           if (b === "chest") {
