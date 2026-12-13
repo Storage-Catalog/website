@@ -5,7 +5,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { renderSorter } from "./sorter.mjs";
-import { renderLayout } from "./layout.mjs";
 import { renderSubjects } from "./subjects.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,8 +18,8 @@ const {
     only: { type: "string", default: "all" },
   },
 });
-if (!["all", "sorter", "subjects", "layout", "lettering"].includes(only)) {
-  throw new Error("Expected --only sorter, --only subjects, --only layout or --only lettering");
+if (!["all", "sorter", "subjects", "lettering"].includes(only)) {
+  throw new Error("Expected --only sorter, --only subjects or --only lettering");
 }
 
 function python(script, ...args) {
@@ -55,10 +54,6 @@ try {
   }
   if (only === "all" || only === "subjects") {
     await renderSubjects(await folder("public/subjects"));
-  }
-
-  if (only === "all" || only === "layout") {
-    await renderLayout(await folder("public/world"));
   }
 
   // Never modify tracked assets in check mode. Generate all requested files
