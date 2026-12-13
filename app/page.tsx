@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { DiscordIcon } from "@/components/ui/DiscordIcon";
 import { ForesightPrefetchLink as Link } from "@/components/ui/ForesightPrefetchLink";
 import { ArrowRight, ArrowUpRight, BookOpen, Box, Grid2x2, Wrench } from "lucide-react";
@@ -7,6 +8,7 @@ import { LegacyRedirect } from "@/components/home/LegacyRedirect";
 import { Showcase } from "@/components/home/Showcase";
 import { DictionaryFeature } from "@/components/home/DictionaryFeature";
 import { ArchiveTopics } from "@/components/home/ArchiveTopics";
+import { WeeklyClasses } from "@/components/home/WeeklyClasses";
 import { siteConfig } from "@/lib/siteConfig";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { createCollectionPageJsonLd } from "@/lib/jsonLd";
@@ -92,18 +94,21 @@ export default function Home() {
           </div>
         </section>
 
+        <WeeklyClasses />
+
         <section className="community">
           <div className="wrap community-inner">
-            <div>
-              <h2 className="section-title">Meet the community</h2>
+            <div className="community-copy">
+              <h2 id="community" className="section-title" tabIndex={-1}>Meet the community</h2>
               <p>Share a design in <strong>#submissions</strong>, ask other builders for feedback, or get help from the storage tech assistant on Discord.</p>
+              <div className="community-actions">
+                <Link className="inline-link" href="/about/">About the catalog <ArrowRight size={16} /></Link>
+                <a className="button" href={siteConfig.discordInviteUrl} target="_blank" rel="noreferrer">
+                  <DiscordIcon /> Join Discord
+                </a>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <Link className="inline-link" href="/about/">About the catalog <ArrowRight size={16} /></Link>
-              <a className="button" href={siteConfig.discordInviteUrl} target="_blank" rel="noreferrer">
-                <DiscordIcon /> Join Discord
-              </a>
-            </div>
+            <Image className="community-banner" src="/banner.webp" alt="" width={1600} height={541} />
           </div>
         </section>
       </main>

@@ -473,16 +473,227 @@
 .resource-list svg:first-child { color: var(--accent); }
 .resource-list svg:last-child { width: 19px; }
 .resource-list a:hover strong, .resource-list a:hover svg { color: var(--accent); }
-.community p { max-width: 36rem; margin-top: .7rem; color: var(--copy); line-height: 1.55; }
+
+.weekly-classes {
+  background: var(--nav);
+  border-top: 1px solid var(--line);
+  padding-block: 2.5rem;
+}
+.weekly-inner {
+  position: relative;
+  display: grid;
+  grid-template-areas: "invite jukebox recordings";
+  grid-template-columns: minmax(0, 1fr) minmax(0, .82fr) minmax(0, 1.23fr);
+  gap: 2.5%;
+  align-items: center;
+  --record-red: #ff7059;
+  --record-teal: #48dabc;
+  --record-violet: #bc93ff;
+  --label: var(--gold);
+  --turn: 0turn;
+}
+.weekly-invite { grid-area: invite; }
+.weekly-invite p { margin-block: .75rem .85rem; color: var(--copy); line-height: 1.55; text-wrap: pretty; }
+.weekly-invite .inline-link { gap: .5rem; }
+.weekly-invite .inline-link:hover svg:first-child { transform: none; }
+.class-recordings { grid-area: recordings; }
+.class-recordings .section-heading { margin-bottom: .2rem; }
+.class-recordings h3 { font-size: 1.2rem; font-weight: 650; letter-spacing: -.032em; }
+.class-recordings .skip-link { inset: auto; margin: .5rem; }
+.class-recordings .skip-link:not(:focus) { clip-path: inset(50%); }
+.recording-list {
+  max-height: 17.5rem;
+  overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scroll-padding-block: 1.125rem;
+  mask-image: linear-gradient(transparent, #000 .95rem, #000 calc(100% - 1.3rem), transparent);
+}
+.recording-list:is(:hover, :focus-within) { scrollbar-color: var(--line-strong) transparent; }
+.recording-list:focus-within { mask-image: none; }
+.recording-list ul { padding-block: .4rem 1rem; position: relative; }
+.recording-list li { border-bottom: 1px solid var(--line); }
+.recording-list li:last-child { border-color: transparent; }
+.class-recording {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  align-items: center;
+  padding-block: .62rem;
+  font-size: .875rem;
+  color: var(--muted);
+  line-height: 1.42;
+}
+.class-recording:focus-visible { outline-offset: -2px; border-radius: .25rem; }
+.class-recording strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.04rem;
+  font-weight: 610;
+  letter-spacing: -.018em;
+  margin-bottom: .1rem;
+}
+.class-recording:is(:hover, :focus-visible) strong { color: var(--accent); }
+.recording-length { font: .82rem var(--mono); }
+
+/* A single playlist link owns both the illustration and its visible text.
+   Place the artwork in its own grid cell without a second tab stop. */
+.jukebox {
+  position: absolute;
+  grid-area: jukebox;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  aspect-ratio: 336 / 320;
+  transform: translate(-50%, -54%);
+  background: var(--jukebox) center / contain no-repeat;
+}
+/* Project a flat, rotating record onto the vertical plane through the
+   cabinet's slot. The view and slot origin come from jukebox.mjs. */
+.jukebox-slot {
+  position: absolute;
+  overflow: hidden;
+  left: 50%;
+  bottom: calc(100% * (320 - 135) / 320);
+  width: calc(100% * 128 / 336);
+  aspect-ratio: 1;
+  transform-origin: 50% 100%;
+  transform: translateX(-50%) matrix(.85717, .20124, 0, .9205, 0, 0);
+}
+.jukebox-disc, .recording-icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+.jukebox-disc::before, .recording-icon::before {
+  content: "";
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: var(--label);
+  transition: background-color .18s;
+}
+.jukebox-disc::after, .recording-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/classes/record.webp") center / contain no-repeat;
+}
+.jukebox-disc { transform: translateY(15%); transition: transform .52s cubic-bezier(.2,.86,.32,1.2); }
+.jukebox .jukebox-notes { width: 100%; height: 100%; transform: none; overflow: visible; }
+.jukebox-notes path {
+  stroke: #282431;
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  fill: var(--label);
+  transform: var(--pose);
+  transition: transform .38s ease, fill .25s;
+}
+.jukebox-notes path:first-child { --pose: translate(65px, 84px) rotate(-17deg) scale(.91); }
+.jukebox-notes path:nth-child(2) { --pose: translate(246px, 58px) rotate(14deg); }
+.jukebox-notes path:last-child { --pose: translate(282px, 102px) rotate(19deg) scale(.6); }
+.recording-icon { width: 2.6rem; }
+.recording-icon::after { transition: transform .45s ease-out; }
+.recording-icon svg {
+  z-index: 1;
+  padding: .3rem;
+  width: 58%;
+  height: 58%;
+  color: #15141b;
+  background: var(--label);
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform .2s;
+}
+.class-recording:is(:hover, :focus-visible) .recording-icon svg { transform: scale(1); }
+.class-recording:is(:hover, :focus-visible) .recording-icon::after { transform: rotate(.24turn); }
+.class-recording[data-disc=red],
+.weekly-inner:has([data-disc=red]:is(:hover, :focus-visible)) { --label: var(--record-red); --turn: .19turn; }
+.class-recording[data-disc=teal],
+.weekly-inner:has([data-disc=teal]:is(:hover, :focus-visible)) { --label: var(--record-teal); --turn: .46turn; }
+.class-recording[data-disc=violet],
+.weekly-inner:has([data-disc=violet]:is(:hover, :focus-visible)) { --label: var(--record-violet); --turn: .73turn; }
+.class-recording[data-disc=gold],
+.weekly-inner:has([data-disc=gold]:is(:hover, :focus-visible)) { --label: var(--gold); --turn: .4turn; }
+.weekly-inner:has(.full-playlist:is(:hover, :focus-visible)) { --turn: -.32turn; }
+.weekly-inner:has(:is(.full-playlist, .class-recording):is(:hover, :focus-visible)) .jukebox-disc {
+  transform: translateY(35%) rotate(var(--turn));
+}
+.weekly-inner:has(:is(.full-playlist, .class-recording):is(:hover, :focus-visible)) .jukebox-notes path {
+  transform: translateY(-15px) var(--pose) rotate(12deg);
+}
+@media (max-width: 960px) {
+  .weekly-inner { grid-template-columns: minmax(0, 1fr) minmax(0, .68fr) minmax(0, 1.18fr); }
+  .weekly-invite .section-title { font-size: 1.35rem; }
+  .weekly-invite p { margin-block: .55rem; font-size: .9375rem; }
+  .weekly-inner .inline-link { font-size: .875rem; gap: .35rem; }
+  .class-recordings h3 { font-size: 1.1rem; }
+  .class-recording { gap: .675rem; padding-block: .6rem; }
+  .class-recording strong { font-size: .97rem; }
+  .recording-icon { width: 2.25rem; }
+  .recording-length { font-size: .765rem; }
+}
+@media (max-width: 840px) {
+  .weekly-classes { padding-block: 2rem 1.5rem; }
+  .weekly-inner {
+    grid-template-areas: "invite jukebox" "recordings recordings";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32%);
+    gap: 1.35rem .5rem;
+  }
+  .weekly-invite { max-width: 27rem; }
+  .jukebox { max-width: 11rem; }
+}
+@media (max-width: 470px) {
+  .weekly-inner {
+    grid-template-areas: "title title" "description jukebox" "event event" "recordings recordings";
+    row-gap: .5rem;
+  }
+  .weekly-invite { display: contents; }
+  .weekly-invite .section-title { grid-area: title; }
+  .weekly-invite p { grid-area: description; margin: 0; font-size: .9rem; }
+  .weekly-invite .inline-link { grid-area: event; justify-self: start; }
+  .class-recordings { margin-top: .625rem; }
+  .class-recordings .section-heading { gap: .25rem; }
+}
+@media (max-width: 360px) {
+  .class-recordings h3 { font-size: 1rem; }
+  .class-recordings .full-playlist { font-size: .8rem; }
+  .class-recording { column-gap: .5rem; }
+  .class-recording strong { font-size: .9rem; }
+  .recording-icon { width: 2rem; }
+}
+
+.community p { margin-top: .7rem; color: var(--copy); line-height: 1.55; text-wrap: balance; }
 .community strong { color: var(--ink); font-weight: 550; }
-.community { background: var(--surface); border-top: 1px solid var(--line); }
+.community { position: relative; overflow: clip; background: var(--surface); border-top: 1px solid var(--line); }
 .community-inner {
-  padding-block: 3.25rem;
+  display: flex;
+  align-items: center;
+  min-height: clamp(16rem, 20vw, 25rem);
+}
+.community-copy { position: relative; z-index: 1; padding-block: 2.625rem; width: clamp(21.5rem, 38%, 27rem); }
+.community-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 1.5rem;
+  gap: .75rem 1.5rem;
+  margin-top: 1.25rem;
+}
+.community-banner {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(50% + 16rem, 100% - var(--gutter) - 18.5rem);
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  pointer-events: none;
+  opacity: var(--banner-opacity, .94);
+  mask-image: linear-gradient(to right, transparent, #0000000a 8%, #00000026 16%,
+    #00000056 24%, #00000091 32%, #000000ca 41%, #000000f0 50%, #000 61%);
 }
 @media (max-width: 1050px) {
   .hero-copy > p { padding-right: 2rem; }
@@ -496,7 +707,15 @@
   .resource-list a { gap: .8rem; padding-block: 1rem; font-size: .875rem; }
   .resource-list strong { font-size: 1rem; }
   .resource-list a + a { border-top: 1px solid var(--line); }
-  .community-inner { padding-block: 2rem; }
+  .community-inner { display: block; width: 100%; min-height: 0; }
+  .community-copy { width: auto; max-width: 34rem; margin-inline: var(--gutter); padding-block: 2rem .25rem; }
+  .community-actions { gap: .75rem 1rem; margin-top: 1rem; }
+  .community-banner {
+    position: static;
+    width: 100%;
+    height: clamp(9.5rem, 39vw, 15rem);
+    mask-image: linear-gradient(transparent, #0001 7%, #0005 16%, #000a 25%, #000e 35%, #000 46%);
+  }
 }
 @media (max-width: 560px) {
   .home-designs .section-title { font-size: 1.3rem; }
@@ -504,6 +723,10 @@
   .hero-actions .button { padding-inline: .875rem; gap: .55rem; }
 }
 @media (max-width: 375px) {
+  .community-actions { gap: .625rem; }
+  .community-actions .button { font-size: .84rem; padding-inline: .7rem; gap: .45rem; }
+  .community-actions .inline-link { font-size: .82rem; }
+  .community-actions .inline-link svg { display: none; }
   .hero-actions .button { padding-inline: .7rem; gap: .4rem; font-size: .875rem; }
   .hero-actions .lucide-book-open { display: none; }
   .home-designs .section-heading { flex-wrap: wrap; }

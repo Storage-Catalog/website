@@ -52,10 +52,12 @@
   --external-hover: #064678;
   --grid: #4055730d;
   --glass-alpha: .86;
+  /* Match the homepage art to the theme before hydration. */
   --mf-storage: url("/mf005/storage.webp");
   --mf-routing: url("/mf005/routing.webp");
   --mf-clock: url("/mf005/clock.webp");
   --topic-sheet: url("/subjects/subjects.webp");
+  --jukebox: url("/classes/jukebox.webp");
   --page-width: 1240px;
   --gutter: clamp(1.125rem, 5vw, 5rem);
   --header-height: 74px;
@@ -93,6 +95,8 @@
     --mf-routing: url("/mf005/routing-dark.webp");
     --mf-clock: url("/mf005/clock-dark.webp");
     --topic-sheet: url("/subjects/subjects-dark.webp");
+    --jukebox: url("/classes/jukebox-dark.webp");
+    --banner-opacity: .74;
   }
 }
 
