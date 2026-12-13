@@ -1,11 +1,24 @@
-'use client';
-
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { ThemePicker } from "./ThemePicker";
 import { siteConfig } from "@/lib/siteConfig";
 
 export function Footer() {
   return (
-    <footer className="border-t py-6 text-center text-xs text-gray-500 dark:text-gray-400">
-      Built for the {siteConfig.siteName} archive. <a href="https://llamamc.org/" className="underline">Join the Llama Collective</a> to contribute or support development.
+    <footer className="site-footer">
+      <div className="wrap footer-inner">
+        <div>
+          <strong>{siteConfig.siteName}</strong>
+          <p>Help maintain the archive with the <a href="https://llamamc.org/" target="_blank" rel="noreferrer">Llama Collective <ArrowUpRight size={13} /></a></p>
+        </div>
+        <nav aria-label="Footer">
+          <Link href="/about/">About</Link>
+          <Link href="/faq/">FAQ</Link>
+          <a href={siteConfig.repositoryUrl} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
+          <a href={siteConfig.discordInviteUrl} target="_blank" rel="noreferrer">Discord <ArrowUpRight size={14} /></a>
+        </nav>
+        <ThemePicker />
+      </div>
     </footer>
   );
 }

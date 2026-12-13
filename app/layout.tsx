@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./styles/layout.css";
+import "./styles/home.css";
+import "./styles/catalog.css";
+import "./styles/dictionary.css";
+import "./styles/article.css";
+import "./styles/info.css";
 import { siteConfig } from "@/lib/siteConfig";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
@@ -47,17 +53,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="system" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
-        <link
-          rel="icon"
-          href="/icon?<generated>"
-          type="image/<generated>"
-          sizes="<generated>"
-        />
+        <script dangerouslySetInnerHTML={{ __html: `
+          try {
+            const saved = localStorage.getItem("catalog-theme");
+            if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+          } catch {}
+        ` }} />
         <GoogleAnalytics gaId="G-77Y9ZBT4TY" />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-50 text-slate-900 dark:bg-black dark:text-white`}>
+      <body className="antialiased">
         <AutoReloadOnChunkError />
         <ServiceWorkerRegister />
         <EmbedProvider>{children}</EmbedProvider>

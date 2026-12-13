@@ -10,7 +10,7 @@ import {
   type ArchiveListItem,
 } from "@/lib/archive";
 import { siteConfig } from "@/lib/siteConfig";
-import { getArchiveSlugInfo, getURLFromMouseEvent } from "@/lib/utils/urls";
+import { getArchiveSlugInfo, getURLFromMouseEvent, isPlainLeftClick } from "@/lib/utils/urls";
 import type { ArchiveEntryData, IndexedDictionaryEntry } from "@/lib/types";
 import { buildHistoryState, getHistoryState } from "@/lib/urlState";
 
@@ -28,11 +28,6 @@ const buildDictionaryTooltips = (entries: IndexedDictionaryEntry[] | null) => {
     if (summary) tooltips[entry.index.id] = summary;
   });
   return tooltips;
-};
-
-const isPlainLeftClick = (event?: MouseEvent<HTMLAnchorElement>) => {
-  if (!event) return true;
-  return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0);
 };
 
 const extractArchiveSlugFromUrl = (url: URL) => getArchiveSlugInfo(url).slug;
@@ -90,12 +85,15 @@ export function useArchivePostShell({ posts, archiveRootHref, setIsArchivePostUR
       setOpenDictionaryTooltips(buildDictionaryTooltips(cachedDictionary.entries));
     }
 
-    Promise.all([prefetchArchiveEntryData(post), prefetchDictionaryIndex()])
-      .then(([postData, dictionary]) => {
+    // A slow glossary refresh should never hold up the design or its files.
+    prefetchDictionaryIndex().then(dictionary => {
+      if (openRequestRef.current === requestToken && dictionary?.entries?.length) {
+        setOpenDictionaryTooltips(buildDictionaryTooltips(dictionary.entries));
+      }
+    });
+    prefetchArchiveEntryData(post)
+      .then(postData => {
         if (openRequestRef.current !== requestToken) return;
-        if (dictionary?.entries?.length) {
-          setOpenDictionaryTooltips(buildDictionaryTooltips(dictionary.entries));
-        }
         if (postData) {
           setOpenData(postData);
           setOpenError(null);
@@ -134,6 +132,7 @@ export function useArchivePostShell({ posts, archiveRootHref, setIsArchivePostUR
   }, [archiveRootHref, loadPost, openPost]);
 
   const onLinkClick = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainLeftClick(event)) return;
     const url = getURLFromMouseEvent(event);
     if (!url) return;
     const slug = extractArchiveSlugFromUrl(url);

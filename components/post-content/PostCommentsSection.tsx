@@ -32,27 +32,27 @@ export function PostCommentsSection({
   if (!comments.length) return null;
 
   return (
-    <section className="space-y-3">
-      <h3 className="text-xl font-semibold tracking-wide text-gray-700 dark:text-gray-200">Comments</h3>
-      <ol className="space-y-3">
+    <section className="post-comments">
+      <h2>Comments</h2>
+      <ol>
         {comments.map((c) => {
           const attachments = (c.attachments || []).map((att) => ({
             ...att,
             path: att.path ? attachmentURL(channelPath, entryPath, att) : att.path,
           }));
           return (
-            <li key={c.id} className="rounded-xl border p-3 dark:border-gray-800">
-              <div className="flex items-center justify-between gap-2">
+            <li key={c.id}>
+              <div className="comment-meta">
                 <AuthorInline a={c.sender} />
-                <RelativeTime className="text-xs text-gray-500" ts={c.timestamp} />
+                <RelativeTime ts={c.timestamp} />
               </div>
               {c.content ? (
-                <div className="mt-2 text-sm">
+                <div className="reading-text">
                   <MarkdownText text={replaceAttachmentsInText(c.content, attachments)} onLinkClick={onLinkClick} />
                 </div>
               ) : null}
               {attachments.length ? (
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="attachment-list">
                   {(c.attachments || []).map((att) => (
                     <AttachmentCard
                       key={att.id}

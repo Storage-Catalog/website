@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PostContent } from "@/components/post-content/PostContent";
-import { PostNav } from "@/components/archive/PostNav";
+import { HeaderBar } from "@/components/layout/HeaderBar";
 import { Footer } from "@/components/layout/Footer";
 import { fetchArchiveIndex, fetchDictionaryIndex, fetchPostWithArchive } from "@/lib/archive";
 import { siteConfig } from "@/lib/siteConfig";
@@ -104,8 +104,8 @@ export default async function PostPage({ params }: Params) {
   return (
     <>
       <PageJsonLd data={archivePostJsonLd} />
-      <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-6 px-4 pb-16 pt-8 lg:px-6">
-        <PostNav prefetch={true} />
+      <HeaderBar fadeOnScroll />
+      <main id="main" className="post-page">
         <PostContent
           preloadImage={true}
           key={match.entry.id}

@@ -1,9 +1,6 @@
-export type LightboxState = {
-  src: string;
-  alt: string;
-  index?: number;
-  mode: "gallery" | "single";
-};
+export type LightboxState =
+  | { mode: "gallery" }
+  | { mode: "single"; src: string; alt: string };
 
 export type PdfViewerState = {
   src: string;

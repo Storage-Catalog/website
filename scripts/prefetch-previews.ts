@@ -1,17 +1,20 @@
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { asyncPool, assetURL } from "../lib/github";
 import { fetchArchiveIndex, fetchDictionaryIndex, type ArchiveListItem } from "../lib/archive";
 import { disablePreviewOptimization } from "../lib/runtimeFlags";
 import { siteConfig } from "../lib/siteConfig";
-import { PreviewItem } from "@/lib/previews";
+import type { PreviewItem } from "@/lib/previews";
 
 const skip = process.env.SKIP_PREVIEW_DOWNLOAD === "1";
 
 const root = process.cwd();
 const outputDir = path.join(root, "public", "previews");
 const indexPath = path.join(root, "lib", "generated", "previews.json");
+const archivePath = path.join(path.dirname(indexPath), "archive-index.json");
+const dictionaryPath = path.join(path.dirname(indexPath), "dictionary-index.json");
 
 const MAX_WIDTH = Number.parseInt(process.env.PREVIEW_MAX_WIDTH || "1024", 10);
 const MAX_HEIGHT = Number.parseInt(process.env.PREVIEW_MAX_HEIGHT || "800", 10);
@@ -33,9 +36,22 @@ const withBasePath = (value: string) => {
 };
 
 async function main() {
+  // On a fresh checkout these ignored modules don't exist yet. Subsequent
+  // dev/build runs reuse them. An explicit images run always refreshes them.
+  if (process.argv.includes("--if-missing") && [archivePath, dictionaryPath, indexPath].every(existsSync)) return;
+  await fs.mkdir(path.dirname(indexPath), { recursive: true });
+  // Both indexes are static inputs to the homepage even when image
+  // optimization is disabled. Read them before starting thumbnail work.
+  const [archive, dictionary] = await Promise.all([
+    fetchArchiveIndex({ refresh: true }),
+    fetchDictionaryIndex({ refresh: true }),
+  ]);
+  await Promise.all([
+    fs.writeFile(archivePath, JSON.stringify(archive, null, 2)),
+    fs.writeFile(dictionaryPath, JSON.stringify(dictionary, null, 2)),
+  ]);
   if (skip || disablePreviewOptimization) {
     // save empty index file
-    await fs.mkdir(path.dirname(indexPath), { recursive: true });
     await fs.writeFile(
       indexPath,
       JSON.stringify(
@@ -52,13 +68,7 @@ async function main() {
   }
 
   await fs.mkdir(outputDir, { recursive: true });
-  await fs.mkdir(path.dirname(indexPath), { recursive: true });
-
-  const archive = await fetchArchiveIndex();
   const posts: ArchiveListItem[] = archive.posts;
-  const archiveIndexPath = path.join(root, "lib", "generated", "archive-index.json");
-  await fs.writeFile(archiveIndexPath, JSON.stringify(archive, null, 2));
-
   const previews: Array<PreviewItem> = [];
 
   await asyncPool(6, posts, async (post) => {
@@ -79,8 +89,7 @@ async function main() {
            withoutEnlargement: true
         })
         .webp({ quality: QUALITY });
-      const metadata = await pipeline.metadata();
-      const outBuffer = await pipeline.toBuffer();
+      const { data: outBuffer, info: metadata } = await pipeline.toBuffer({ resolveWithObject: true });
 
       const filename = `${post.slug}.webp`;
       const outPath = path.join(outputDir, filename);
@@ -101,9 +110,6 @@ async function main() {
   previews.sort((a, b) => a.code.localeCompare(b.code));
   const payload = { generatedAt: new Date().toISOString(), items: previews };
   await fs.writeFile(indexPath, JSON.stringify(payload, null, 2));
-  const dictionaryIndex = await fetchDictionaryIndex();
-  const dictionaryIndexPath = path.join(root, "lib", "generated", "dictionary-index.json");
-  await fs.writeFile(dictionaryIndexPath, JSON.stringify(dictionaryIndex, null, 2));
   console.log(`Wrote ${previews.length} previews to ${indexPath}`);
 }
 

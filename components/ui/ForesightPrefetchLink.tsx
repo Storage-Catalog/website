@@ -3,7 +3,7 @@ import Link from "next/link"
 import { type ForesightRegisterOptions } from "js.foresight"
 import useForesight from "../../hooks/useForesight"
 import { useRouter } from "next/navigation"
-import { ComponentPropsWithoutRef } from "react"
+import type { ComponentPropsWithoutRef } from "react"
 
 interface ForesightLinkProps
   extends Omit<ComponentPropsWithoutRef<typeof Link>, "prefetch">, Omit<ForesightRegisterOptions, "element" | "callback"> {
@@ -12,8 +12,8 @@ interface ForesightLinkProps
   className?: string
 }
 
-export function ForesightPrefetchLink({ children, className, beforePrefetch, ...props }: ForesightLinkProps) {
-  const router = useRouter() // import from "next/navigation" not "next/router"
+export function ForesightPrefetchLink({ children, className, beforePrefetch, hitSlop, name, meta, reactivateAfter, ...props }: ForesightLinkProps) {
+  const router = useRouter()
   const { elementRef } = useForesight<HTMLAnchorElement>({
     callback: () => {
       let cancelled = false;
@@ -28,10 +28,7 @@ export function ForesightPrefetchLink({ children, className, beforePrefetch, ...
       if (cancelled) return;
       router.prefetch(props.href.toString())
     },
-    hitSlop: props.hitSlop,
-    name: props.name,
-    meta: props.meta,
-    reactivateAfter: props.reactivateAfter,
+    hitSlop, name, meta, reactivateAfter,
   })
 
   return (

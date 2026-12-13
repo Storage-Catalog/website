@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PostContent } from "@/components/post-content/PostContent";
-import { PostNav } from "@/components/archive/PostNav";
+import { HeaderBar } from "@/components/layout/HeaderBar";
 import { DictionaryModal } from "@/components/archive/DictionaryModal";
 import { Footer } from "@/components/layout/Footer";
 import {
@@ -191,8 +191,8 @@ export default function NotFoundResolver({ kind, slug }: Props) {
   if (archiveSlug && post && data) {
     return (
       <>
-        <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-4 pb-16 pt-10 lg:px-6">
-          <PostNav prefetch={true} />
+        <HeaderBar fadeOnScroll />
+        <main id="main" className="post-page">
           <PostContent post={post} data={data} dictionaryTooltips={dictionaryTooltips} />
         </main>
         <Footer />
@@ -203,7 +203,8 @@ export default function NotFoundResolver({ kind, slug }: Props) {
   if (dictionarySlug && dictionaryEntry) {
     return (
       <>
-        <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-4 pb-16 pt-10 lg:px-6">
+        <HeaderBar />
+        <main id="main" className="post-page">
           <DictionaryModal
             entry={dictionaryEntry}
             dictionaryTooltips={dictionaryTooltips}

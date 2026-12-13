@@ -185,7 +185,7 @@ export function CsvViewer({ src, title }: { src: string; title?: string }) {
         });
         univer = created.univer;
         created.univerAPI.createWorkbook(buildWorkbook(rows, title || "CSV Attachment", runtime));
-        created.univerAPI.toggleDarkMode(window.matchMedia("(prefers-color-scheme: dark)").matches);
+        created.univerAPI.toggleDarkMode(getComputedStyle(document.documentElement).colorScheme === "dark");
         setLoading(false);
       } catch (err) {
         if (!cancelled) {

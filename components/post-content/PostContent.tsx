@@ -1,28 +1,32 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DictionaryModal } from "../archive/DictionaryModal";
-import { RelativeTime } from "../ui/RelativeTime";
-import { fetchCommentsData, fetchDictionaryEntry, prefetchArchiveEntryData } from "@/lib/archive";
+import { formatDate } from "@/lib/utils/dates";
+import { fetchCommentsData, getCachedDictionaryIndex, prefetchArchiveEntryData } from "@/lib/archive";
 import { getDictionaryIdFromSlug } from "@/lib/dictionary";
-import { getArchiveSlugInfo, getDictionarySlugInfo } from "@/lib/utils/urls";
+import { getArchiveSlugInfo, getDictionarySlugInfo, isPlainLeftClick } from "@/lib/utils/urls";
 import { assetURL } from "@/lib/github";
 import { useEmbed } from "../embed/EmbedProvider";
-import { embedAttachment, embedPost } from "@/lib/embed/attachments";
+import { attachmentKind, embedAttachment, embedPost } from "@/lib/embed/attachments";
 import { type ArchiveListItem } from "@/lib/archive";
 import { disableLiveFetch } from "@/lib/runtimeFlags";
 import { type ArchiveEntryData, type ArchiveComment, type GlobalTag, type IndexedDictionaryEntry, type Reference, type StyleInfo } from "@/lib/types";
 import { siteConfig } from "@/lib/siteConfig";
+import { AuthorNames } from "../ui/ArchiveFilterLink";
 import { AuthorsLine, EndorsersLine } from "../ui/Authors";
-import { ChannelBadge } from "../ui/ChannelBadge";
+import { ArrowDown, ArrowUpRight, Github } from "lucide-react";
+import { PostNav } from "../archive/PostNav";
+import { LoadingImage } from "../ui/LoadingImage";
+import { DiscordIcon } from "../ui/DiscordIcon";
+import { getPostPreview } from "@/lib/previews";
 import { RecordRenderer } from "../ui/LinkHelpers";
 import { TagList } from "../ui/Tags";
 import { PostGallery } from "./PostGallery";
 import { PostAcknowledgements } from "./PostAcknowledgements";
 import { PostAttachmentsSection } from "./PostAttachmentsSection";
 import { PostCommentsSection } from "./PostCommentsSection";
-import { PostPdfModal } from "./PostPdfModal";
-import { PostCsvModal } from "./PostCsvModal";
+import { PostCsvModal, PostPdfModal } from "./AttachmentViewer";
 import { PostLightbox } from "./PostLightbox";
 import type { CsvViewerState, LightboxState, PdfPageInfo, PdfViewerState } from "./types";
 import { applyTempHistoryState, buildHistoryState, getHistoryState, getTempHistoryState, saveTempHistoryState } from "@/lib/urlState";
@@ -30,6 +34,7 @@ import { applyTempHistoryState, buildHistoryState, getHistoryState, getTempHisto
 type Props = {
   post: ArchiveListItem;
   preloadImage?: boolean;
+  failed?: boolean;
   data?: ArchiveEntryData;
   schemaStyles?: Record<string, StyleInfo>;
   dictionaryTooltips?: Record<string, string>;
@@ -37,11 +42,10 @@ type Props = {
   onLinkClick?(e: React.MouseEvent<HTMLAnchorElement, MouseEvent>): void;
 };
 
-export function PostContent({ post, data, schemaStyles, dictionaryTooltips, globalTags, onLinkClick, preloadImage }: Props) {
+export function PostContent({ post, data, schemaStyles, dictionaryTooltips, globalTags, onLinkClick, preloadImage, failed }: Props) {
   const { publishPost } = useEmbed();
   const [liveState, setLiveState] = useState<ArchiveEntryData | null>(null);
-  const baseData = data;
-  const currentData = liveState ? liveState : baseData;
+  const currentData = liveState ?? data;
   useEffect(() => {
     publishPost({ post: embedPost(post), attachments: (currentData?.attachments ?? []).map((att) => embedAttachment(att, post)), loading: !currentData });
   }, [post, currentData, publishPost]);
@@ -51,8 +55,6 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
   const [csvViewer, setCsvViewer] = useState<CsvViewerState | null>(null);
   const [pdfPageInfo, setPdfPageInfo] = useState<PdfPageInfo>({ page: 1, total: 0 });
   const [activeDictionary, setActiveDictionary] = useState<IndexedDictionaryEntry | null>(null);
-  const activeDictionaryRef = useRef<IndexedDictionaryEntry | null>(null);
-  const dictionaryRequestRef = useRef<symbol | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [comments, setComments] = useState<ArchiveComment[] | null>(null);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -68,7 +70,7 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
     : null;
 
   useEffect(() => {
-    if (disableLiveFetch) return;
+    if (disableLiveFetch || onLinkClick) return;
     let cancelled = false;
     prefetchArchiveEntryData(post)
       .then((fresh) => {
@@ -78,7 +80,7 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
     return () => {
       cancelled = true;
     };
-  }, [post, setLiveState]);
+  }, [post, onLinkClick]);
 
   useEffect(() => {
     if (disableLiveFetch) {
@@ -109,10 +111,6 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
       cancelled = true;
     };
   }, [post.channel.path, post.entry, numComments]);
-
-  useEffect(() => {
-    activeDictionaryRef.current = activeDictionary;
-  }, [activeDictionary]);
 
   const handlePdfPageChange = useCallback((page: number, total: number) => {
     setPdfPageInfo((prev) => (prev.page === page && prev.total === total ? prev : { page, total }));
@@ -152,55 +150,22 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
   }, [expectedPathname]);
 
   const closeDictionaryEntry = useCallback(() => {
-    dictionaryRequestRef.current = null;
     setActiveDictionary(null);
     setDidQueryParam(null);
   }, [setDidQueryParam]);
 
-  const openDictionaryEntry = useCallback((did: string) => {
-    const trimmed = did.trim();
-    if (!trimmed) return false;
-    if (activeDictionaryRef.current?.index.id === trimmed && activeDictionaryRef.current.data) {
-      setDidQueryParam(trimmed);
-      return true;
-    }
-
-    const requestToken = Symbol("dictionary-request");
-    dictionaryRequestRef.current = requestToken;
-    setDidQueryParam(trimmed);
-
-    if (disableLiveFetch) {
-      setActiveDictionary({
-        index: { id: trimmed, terms: [trimmed], summary: "", updatedAt: Date.now() },
-        data: undefined as never,
-      });
-      return true;
-    }
-
-    fetchDictionaryEntry(trimmed)
-      .then((entryData) => {
-        if (dictionaryRequestRef.current !== requestToken) return;
-        setActiveDictionary({
-          index: {
-            id: entryData.id,
-            terms: entryData.terms,
-            summary: entryData.definition?.slice(0, 140) || "",
-            updatedAt: entryData.updatedAt,
-          },
-          data: entryData,
-        });
-      })
-      .catch(() => {
-        if (dictionaryRequestRef.current !== requestToken) return;
-        setActiveDictionary({
-          index: { id: trimmed, terms: [trimmed], summary: "", updatedAt: Date.now() },
-          data: undefined as never,
-        });
-      });
-    return true;
-  }, [setDidQueryParam]);
+  const openDictionaryEntry = useCallback((did: string, name?: string) => {
+    const id = did.trim();
+    if (!id) return;
+    const cached = getCachedDictionaryIndex()?.index.entries.find(item => item.index.id === id);
+    setActiveDictionary(cached ?? {
+      index: { id, terms: name ? [name] : [], summary: dictionaryTooltips?.[id] ?? "", updatedAt: 0 },
+    });
+    setDidQueryParam(id);
+  }, [dictionaryTooltips, setDidQueryParam]);
 
   const onLinkClickWrapper = useCallback((e: React.MouseEvent<HTMLAnchorElement, MouseEvent>): void => {
+    if (!isPlainLeftClick(e)) return;
     const href = e.currentTarget.href;
     if (!href) return;
     let url: URL;
@@ -216,7 +181,7 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
       if (slug) did = getDictionaryIdFromSlug(slug);
     }
     if (did) {
-      openDictionaryEntry(did);
+      openDictionaryEntry(did, e.currentTarget.textContent ?? undefined);
       e.preventDefault();
       return;
     }
@@ -282,7 +247,6 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
         if (nextDid) {
           openDictionaryEntry(nextDid);
         } else {
-          dictionaryRequestRef.current = null;
           setActiveDictionary(null);
         }
       }, 1)
@@ -297,7 +261,6 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
     ...img,
     path: img.path ? assetURL(post.channel.path, post.entry.path, img.path) : img.url,
   })) ?? [];
-  const imageAspect = "16/9";
 
   const attachments = currentData?.attachments ?? [];
 
@@ -310,116 +273,113 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
     ? (currentData as { author_references?: Reference[] }).author_references
     : undefined;
 
+  const files = attachments.filter(item => !["video", "youtube"].includes(attachmentKind(item)));
+  const videos = attachments.filter(item => ["video", "youtube"].includes(attachmentKind(item)));
+  const attachmentProps = {
+    post, setLightbox, onViewCsv: setCsvViewer,
+    onViewPdf(pdf: PdfViewerState) {
+      setPdfPageInfo({ page: 1, total: 0 });
+      setPdfViewer(pdf);
+    },
+  };
+  const preview = !currentData ? getPostPreview(post) : undefined;
+
   return (
-    <article data-post-content className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <header className="flex flex-col gap-3 border-b pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-gray-500">Archive Entry</p>
-            <h1 className="text-3xl font-bold leading-tight text-gray-900 dark:text-white">{post.entry.name}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-              <ChannelBadge ch={post.channel} />
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-mono dark:bg-gray-800">{post.entry.codes[0]}</span>
-              {(updatedAt !== undefined && updatedAt !== archivedAt) ? (
-                <RelativeTime className="text-gray-700 dark:text-gray-200" prefix="Updated" ts={updatedAt} />
-              ) : null}
-              {archivedAt !== undefined ? (
-                <RelativeTime className="text-gray-700 dark:text-gray-200" prefix="Archived" ts={archivedAt} />
-              ) : null}
-            </div>
-          </div>
+    <article data-post-content className="post-detail">
+      <div className="post-top">
+        <PostNav post={post} fromList={!!onLinkClick} />
+        <div className="post-dates">
+          {!!archivedAt && <span>Archived <time dateTime={new Date(archivedAt).toISOString()} suppressHydrationWarning>{formatDate(archivedAt)}</time></span>}
+          {!!updatedAt && <span>Updated <time dateTime={new Date(updatedAt).toISOString()} suppressHydrationWarning>{formatDate(updatedAt)}</time></span>}
         </div>
-        <TagList tags={post.entry.tags || []} globalTags={globalTags} />
-        {currentData ? (
-          <div className="flex flex-col gap-2">
-            <AuthorsLine authors={currentData.authors || []} />
-            <EndorsersLine endorsers={currentData.endorsers || []} />
-          </div>
-        ) : null}
+      </div>
+      <header className="post-heading">
+        <h1>{post.entry.name}</h1>
+        <div className="post-meta">
+          {currentData ? (
+            <>
+              <AuthorsLine authors={currentData.authors ?? []} />
+              <EndorsersLine endorsers={currentData.endorsers ?? []} />
+            </>
+          ) : <span><AuthorNames names={post.entry.authors} /></span>}
+          <TagList tags={post.entry.tags ?? []} globalTags={globalTags} />
+          {!!files.length && (
+            <a className="jump-to-files" href="#files" onClick={event => {
+              if (!isPlainLeftClick(event)) return;
+              event.preventDefault();
+              const section = document.getElementById("files");
+              section?.focus({ preventScroll: true });
+              section?.scrollIntoView({ block: "start" });
+            }}>Files <ArrowDown size={15} /></a>
+          )}
+        </div>
       </header>
 
-      <PostGallery
-        preloadImage={preloadImage}
-        images={images}
-        activeImageIndex={activeImageIndex}
-        setActiveImageIndex={setActiveImageIndex}
-        setLightbox={setLightbox}
-        imageAspect={imageAspect}
-      />
+      <div className="post-layout">
+        {preview ? (
+          <div className="gallery-frame grid-paper">
+            <LoadingImage src={preview} fill alt={post.entry.name} unoptimized />
+          </div>
+        ) : (
+          <PostGallery
+            preloadImage={preloadImage}
+            images={images}
+            activeImageIndex={activeImageIndex}
+            setActiveImageIndex={setActiveImageIndex}
+            onOpen={() => setLightbox({ mode: "gallery" })}
+          />
+        )}
 
-      {currentData?.records ? (
-        <RecordRenderer
-          records={currentData.records}
-          recordStyles={currentData.styles}
-          schemaStyles={schemaStyles}
-          references={currentData.references}
-          dictionaryTooltips={dictionaryTooltips}
-          onLinkClick={onLinkClickWrapper}
-        />
-      ) : (
-        <div className="text-sm text-gray-500">Loading post body...</div>
-      )}
+        <div className="post-body">
+          {currentData?.records ? (
+            <div className="reading-text">
+              <RecordRenderer
+                records={currentData.records}
+                recordStyles={currentData.styles}
+                schemaStyles={schemaStyles}
+                references={currentData.references}
+                dictionaryTooltips={dictionaryTooltips}
+                onLinkClick={onLinkClickWrapper}
+              />
+            </div>
+          ) : !failed && <p className="post-status" role="status">Loading design…</p>}
 
-      <PostAcknowledgements
-        acknowledgements={acknowledgements}
-        authorReferences={authorReferences}
-        dictionaryTooltips={dictionaryTooltips}
-        onLinkClick={onLinkClickWrapper}
-      />
+          <PostAcknowledgements
+            acknowledgements={acknowledgements}
+            authorReferences={authorReferences}
+            dictionaryTooltips={dictionaryTooltips}
+            onLinkClick={onLinkClickWrapper}
+          />
+          <PostAttachmentsSection {...attachmentProps} attachments={videos} title={videos.length > 1 ? "Videos" : "Video"} />
 
-      <PostAttachmentsSection
-        post={post}
-        attachments={attachments}
-        setLightbox={setLightbox}
-        onViewPdf={(pdf) => {
-          setPdfPageInfo({ page: 1, total: 0 });
-          setPdfViewer(pdf);
-        }}
-        onViewCsv={setCsvViewer}
-      />
+          <PostAttachmentsSection {...attachmentProps} attachments={files} id="files" />
 
-      {commentsLoading ? (
-        <div className="text-sm text-gray-500">Loading comments...</div>
-      ) : comments?.length ? (
-        <PostCommentsSection
-          post={post}
-          comments={comments}
-          channelPath={post.channel.path}
-          entryPath={post.entry.path}
-          onLinkClick={onLinkClickWrapper}
-          setLightbox={setLightbox}
-          onViewPdf={(pdf) => {
-            setPdfPageInfo({ page: 1, total: 0 });
-            setPdfViewer(pdf);
-          }}
-          onViewCsv={setCsvViewer}
-        />
-      ) : null}
+          <div className="post-sources">
+            {githubEntryURL && (
+              <a href={githubEntryURL} target="_blank" rel="noreferrer">
+                <Github size={16} /> GitHub <ArrowUpRight size={14} />
+              </a>
+            )}
+            {currentData?.post?.threadURL && (
+              <a href={currentData.post.threadURL} target="_blank" rel="noreferrer">
+                <DiscordIcon size={17} /> Discord thread <ArrowUpRight size={14} />
+              </a>
+            )}
+          </div>
 
-      {githubEntryURL || currentData?.post?.threadURL ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {githubEntryURL ? (
-            <a
-              href={githubEntryURL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex w-fit items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800"
-            >
-              View on GitHub
-            </a>
-          ) : null}
-          {currentData?.post?.threadURL ? (
-            <a
-              href={currentData.post.threadURL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex w-fit items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800"
-            >
-              View Discord Thread
-            </a>
+          {commentsLoading ? (
+            <div className="post-status" role="status">Loading comments…</div>
+          ) : comments?.length ? (
+            <PostCommentsSection
+              {...attachmentProps}
+              comments={comments}
+              channelPath={post.channel.path}
+              entryPath={post.entry.path}
+              onLinkClick={onLinkClickWrapper}
+            />
           ) : null}
         </div>
-      ) : null}
+      </div>
 
       {pdfViewer ? (
         <PostPdfModal
@@ -443,9 +403,7 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
           images={images}
           activeImageIndex={activeImageIndex}
           setActiveImageIndex={setActiveImageIndex}
-          setLightbox={setLightbox}
           onClose={() => setLightbox(null)}
-          imageAspect={imageAspect}
         />
       ) : null}
 

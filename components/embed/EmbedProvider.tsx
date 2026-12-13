@@ -191,6 +191,7 @@ export function EmbedProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     if (!connected) return;
+    const theme = root.dataset.theme;
     root.dataset.embed = "true";
     root.dataset.embedCompact = String(config.appearance.compact);
     root.dataset.embedHideNavigation = String(config.appearance.hideNavigation);
@@ -198,6 +199,7 @@ export function EmbedProvider({ children }: { children: ReactNode }) {
     root.dataset.theme = config.appearance.theme;
     return () => {
       for (const key of ["embed", "embedCompact", "embedHideNavigation", "embedHideFooter", "theme"]) delete root.dataset[key];
+      if (theme) root.dataset.theme = theme;
     };
   }, [connected, config.appearance]);
 

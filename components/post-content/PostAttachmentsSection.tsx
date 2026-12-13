@@ -5,19 +5,21 @@ import type { CsvViewerState, LightboxState, PdfViewerState } from "./types";
 
 type Props = {
   post: ArchiveListItem;
+  title?: string;
+  id?: string;
   attachments: Array<Attachment & { path?: string }>;
   setLightbox: (lightbox: LightboxState) => void;
   onViewPdf: (pdf: PdfViewerState) => void;
   onViewCsv: (csv: CsvViewerState) => void;
 };
 
-export function PostAttachmentsSection({ post, attachments, setLightbox, onViewPdf, onViewCsv }: Props) {
+export function PostAttachmentsSection({ post, attachments, setLightbox, onViewPdf, onViewCsv, id, title = "Files" }: Props) {
   if (!attachments.length) return null;
 
   return (
-    <section className="space-y-3">
-      <h3 className="text-xl font-semibold tracking-wide text-gray-700 dark:text-gray-200">Attachments</h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <section id={id} tabIndex={id ? -1 : undefined} className="post-attachments">
+      <h2>{title} {attachments.length > 1 && <small>{attachments.length}</small>}</h2>
+      <div className="attachment-list">
         {attachments.map((att) => (
           <AttachmentCard
             key={att.id}
@@ -30,8 +32,8 @@ export function PostAttachmentsSection({ post, attachments, setLightbox, onViewP
                 mode: "single",
               })
             }
-            onViewPdf={(pdf) => onViewPdf(pdf)}
-            onViewCsv={(csv) => onViewCsv(csv)}
+            onViewPdf={onViewPdf}
+            onViewCsv={onViewCsv}
           />
         ))}
       </div>

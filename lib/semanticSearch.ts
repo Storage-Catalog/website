@@ -1,78 +1,86 @@
 import { assetURL } from "@/lib/github";
 
-export type EmbeddingsEntryRaw = {
-  identifier: string;
-  embedding: string;
-};
+type Index = "archive" | "dictionary";
+export type SearchSource = Index | "catalog";
+export type EmbeddingsEntryRaw = { identifier: string; embedding: string };
+type Score = { identifier: string; score: number };
 
 type PendingRequest = {
-  resolve: (value: unknown) => void;
-  reject: (reason?: unknown) => void;
+  resolve: (scores: Score[]) => void;
+  reject: (reason: Error) => void;
 };
 
 let worker: Worker | null = null;
-let workerInitialized = false;
-const pendingRequests = new Map<string, PendingRequest>();
-const loadedKeys = new Set<string>();
+let nextId = 0;
+const pending = new Map<number, PendingRequest>();
+const indexes = new Map<Index, Promise<void>>();
 
-const initWorker = () => {
-  if (worker) return;
-  worker = new Worker(new URL("../workers/embeddingSearchWorker", import.meta.url));
-  workerInitialized = true;
+function getWorker() {
+  if (worker) return worker;
+  const instance = new Worker(new URL("../workers/embeddingSearchWorker", import.meta.url));
+  worker = instance;
 
-  worker.addEventListener("message", (event: MessageEvent) => {
-    const data = event.data as { type?: string; requestId?: string; scores?: Array<{ identifier: string; score: number }> };
-    if (!data?.type || !data.requestId) return;
-    const pending = pendingRequests.get(data.requestId);
-    if (!pending) return;
-    pendingRequests.delete(data.requestId);
-    if (data.type === "getScoresComplete") {
-      pending.resolve(data.scores ?? []);
-      return;
-    }
-    if (data.type === "setEmbeddingsComplete") {
-      pending.resolve(true);
-      return;
-    }
-    if (data.type === "getScoresError") {
-      pending.reject(new Error("Embedding search failed"));
-    }
+  instance.addEventListener("message", ({ data }) => {
+    const task = pending.get(data.requestId);
+    if (!task) return;
+    pending.delete(data.requestId);
+    if (data.error) task.reject(new Error(data.error));
+    else task.resolve(data.scores ?? []);
   });
-
-  worker.addEventListener("error", () => {
-    pendingRequests.forEach((pending) => pending.reject(new Error("Embedding worker error")));
-    pendingRequests.clear();
+  instance.addEventListener("error", () => {
+    instance.terminate();
+    worker = null;
+    indexes.clear();
+    pending.forEach(task => task.reject(new Error("Embedding worker error")));
+    pending.clear();
   });
-};
+  return instance;
+}
 
-const sendRequest = <T>(message: Record<string, unknown>) => {
-  if (typeof window === "undefined") {
-    return Promise.reject(new Error("Embedding search is unavailable on the server"));
-  }
-  initWorker();
-  const requestId = `${message.type}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  return new Promise<T>((resolve, reject) => {
-    pendingRequests.set(requestId, { resolve: resolve as (value: unknown) => void, reject });
-    worker?.postMessage({ ...message, requestId });
+function send(message: Record<string, unknown>): Promise<Score[]> {
+  const target = getWorker();
+  const requestId = ++nextId;
+  return new Promise((resolve, reject) => {
+    pending.set(requestId, { resolve, reject });
+    target.postMessage({ ...message, requestId });
   });
-};
+}
 
-export const buildEmbeddingsUrl = (relPath: string) => assetURL("", "", relPath);
+// The worker retains one tokenizer and model for all three search fields.
+export function warmSearchModel() {
+  void send({ type: "warm" }).catch(() => {
+    // A failed preload can be retried by the first actual query.
+  });
+}
 
-export const ensureEmbeddingsLoaded = async (key: string, relPath: string) => {
-  if (loadedKeys.has(key)) return true;
-  if (typeof window === "undefined") return false;
-  initWorker();
-  const res = await fetch(buildEmbeddingsUrl(relPath));
-  if (!res.ok) throw new Error(`Failed to load embeddings: ${res.status}`);
-  const entries = (await res.json()) as EmbeddingsEntryRaw[];
-  await sendRequest<boolean>({ type: "setEmbeddings", key, entries });
-  loadedKeys.add(key);
-  return true;
-};
+function sources(source: SearchSource): Index[] {
+  return source === "catalog" ? ["archive", "dictionary"] : [source];
+}
 
-export const getScores = async (key: string, query: string) => {
-  return sendRequest<Array<{ identifier: string; score: number }>>({ type: "getScores", key, query });
-};
+// Share each index across queries and client navigation from the homepage.
+async function loadIndex(source: Index) {
+  const existing = indexes.get(source);
+  if (existing) return existing;
+  const path = source === "archive" ? "embeddings.json" : "dictionary/embeddings.json";
+  const loading = fetch(assetURL("", "", path)).then(async response => {
+    if (!response.ok) throw new Error(`Failed to load embeddings: ${response.status}`);
+    await send({ type: "setEmbeddings", source, entries: await response.json() });
+  }).catch(error => {
+    indexes.delete(source);
+    throw error;
+  });
+  indexes.set(source, loading);
+  return loading;
+}
 
-export const isWorkerReady = () => workerInitialized;
+export async function ensureEmbeddingsLoaded(source: SearchSource) {
+  const results = await Promise.allSettled(sources(source).map(loadIndex));
+  // An unavailable dictionary shouldn't prevent matches in the design archive.
+  const available = sources(source).filter((_, i) => results[i].status === "fulfilled");
+  if (!available.length) throw new Error("No search index is available");
+  return available;
+}
+
+export function getScores(sources: Index[], query: string) {
+  return send({ type: "getScores", sources, query });
+}

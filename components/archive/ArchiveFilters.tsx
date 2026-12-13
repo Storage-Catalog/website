@@ -1,274 +1,271 @@
-'use client';
+"use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ChannelRef } from "@/lib/types";
-import { clsx } from "@/lib/utils/classNames";
-
-const AUTHOR_ROW_HEIGHT = 34;
-const AUTHOR_LIST_MAX_HEIGHT = 208;
-
-type AuthorOption = {
-  name: string;
-  norm: string;
-  count: number;
-  selected: boolean;
-};
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronRight, ChevronUp, CircleMinus, Search, X } from "lucide-react";
+import type { ArchiveFiltersModel } from "@/hooks/useArchiveFilters";
+import type { ChannelRef, GlobalTag } from "@/lib/types";
+import { channelLabel, normalize } from "@/lib/utils/strings";
+import { AuthorPicker } from "./AuthorPicker";
+import { Modal } from "../ui/Modal";
+import { TagChip } from "../ui/Tags";
 
 type Props = {
   channels: ChannelRef[];
-  selectedChannels: string[];
-  channelCounts: Record<string, number>;
-  authorOptions: AuthorOption[];
-  authorQuery: string;
-  onToggleChannel(code: string): void;
-  onResetFilters(): void;
-  onToggleAuthor(name: string): void;
-  onAuthorQueryChange(val: string): void;
-  onClearAuthors(): void;
+  filters: ArchiveFiltersModel;
 };
 
-function VirtualizedAuthorList({
-  authorOptions,
-  onToggleAuthor,
-}: {
-  authorOptions: AuthorOption[];
-  onToggleAuthor(name: string): void;
-}) {
-  const parentRef = useRef<HTMLDivElement | null>(null);
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const virtualizer = useVirtualizer({
-    count: authorOptions.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => AUTHOR_ROW_HEIGHT,
-    overscan: 8,
-  });
+// Keep an explicit affordance for scrollable lists even on systems that
+// hide scrollbars until a trackpad or mouse wheel is already in motion.
+function Choices({ name, rows, children }: { name: "channels" | "tags"; rows?: number; children: ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [direction, setDirection] = useState<"more" | "top" | null>(null);
+  const atEnd = direction === "top";
 
-  if (!authorOptions.length) {
-    return <div className="px-1 py-2 text-xs text-gray-500 dark:text-gray-400">No authors match.</div>;
+  useLayoutEffect(() => {
+    const scroller = list.current!;
+    const content = scroller.firstElementChild!;
+    const update = () => {
+      const remaining = scroller.scrollHeight - scroller.clientHeight;
+      setDirection(!scroller.clientHeight || content.clientHeight <= scroller.clientHeight + 1 ? null :
+        scroller.scrollTop >= remaining - 1 ? "top" : "more");
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    observer.observe(content);
+    scroller.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", update);
+    };
+  }, []);
+
+  function scroll() {
+    const el = list.current!;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({
+      top: atEnd ? 0 : el.scrollTop + Math.max(32, el.clientHeight - 54),
+      behavior: reduced ? "instant" : "smooth",
+    });
   }
 
   return (
-    <div
-      ref={parentRef}
-      className="overflow-y-auto"
-      style={{ height: Math.min(authorOptions.length * AUTHOR_ROW_HEIGHT, AUTHOR_LIST_MAX_HEIGHT) }}
-    >
-      <div
-        style={{
-          height: `${virtualizer.getTotalSize()}px`,
-          position: "relative",
-          width: "100%",
-        }}
-      >
-        {virtualizer.getVirtualItems().map((item) => {
-          const author = authorOptions[item.index];
-          return (
-            <div
-              key={author.norm}
-              style={{
-                height: `${item.size}px`,
-                left: 0,
-                position: "absolute",
-                top: 0,
-                transform: `translateY(${item.start}px)`,
-                width: "100%",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => onToggleAuthor(author.name)}
-                className={clsx(
-                  "flex h-[30px] w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition",
-                  author.selected
-                    ? "bg-blue-50 font-semibold text-blue-800 ring-1 ring-blue-200 dark:bg-blue-900/50 dark:text-blue-100 dark:ring-blue-700"
-                    : "hover:bg-gray-50 dark:hover:bg-gray-800/70",
-                )}
-              >
-                <span className="truncate">{author.name}</span>
-                <span
-                  className={clsx(
-                    "rounded-full px-2 text-[10px] font-semibold",
-                    author.selected
-                      ? "bg-blue-100 text-blue-900 dark:bg-blue-800 dark:text-blue-50"
-                      : "bg-black/10 text-gray-700 dark:bg-white/10 dark:text-gray-100",
-                  )}
-                >
-                  {author.count}
-                </span>
-              </button>
-            </div>
-          );
-        })}
+    <div className={`filter-choices ${name}-choices`}
+      style={rows ? { flexBasis: `calc(${rows} * var(--channel-height))` } : undefined}>
+      <div ref={list} className={name === "channels" ? "channel-list" : "tag-options"}>
+        <div>{children}</div>
       </div>
+      <button type="button" className="more-choices" onClick={scroll} disabled={!direction}
+        aria-hidden={!direction} aria-label={atEnd ? `Back to top of ${name}` : undefined}>
+        {atEnd ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        {atEnd ? "Back to top" : `More ${name}`}
+      </button>
     </div>
   );
 }
 
-export function ArchiveFilters({
-  channels,
-  selectedChannels,
-  channelCounts,
-  authorOptions,
-  authorQuery,
-  onToggleChannel,
-  onResetFilters,
-  onToggleAuthor,
-  onAuthorQueryChange,
-  onClearAuthors,
-}: Props) {
-  const groupedChannels = useMemo(() => {
-    const order: string[] = [];
-    const groups: Record<string, ChannelRef[]> = {};
+function FilterSearch({ label, value, onChange }: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  function clear() {
+    onChange("");
+    input.current?.focus({ preventScroll: true });
+  }
+  return (
+    <div className="author-input filter-search" onClick={() => input.current?.focus()}>
+      <Search size={15} />
+      <input ref={input} type="search" autoComplete="off" placeholder={label} aria-label={label}
+        value={value} onChange={e => onChange(e.target.value)} onKeyDown={e => {
+          if (e.key === "Escape" && value) {
+            e.preventDefault();
+            clear();
+          }
+        }} />
+      {value && <button type="button" aria-label={`Clear ${label.toLowerCase()}`} onClick={clear}><X size={15} /></button>}
+    </div>
+  );
+}
+
+function Channels({ channels, filters, mobile = false }: Props & { mobile?: boolean }) {
+  const selected = filters.channels;
+  const query = normalize(selected.query.trim()).replaceAll("-", " ");
+  const [closedFor, setClosedFor] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const grouped = useMemo(() => {
+    const groups = new Map<string, ChannelRef[]>();
     for (const ch of channels) {
-      const category = ch.category?.trim() || "Other";
-      if (!groups[category]) {
-        groups[category] = [];
-        order.push(category);
-      }
-      groups[category].push(ch);
+      const key = ch.category?.trim() || "Other";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(ch);
     }
-    return order.map((category) => ({ category, channels: groups[category] }));
+    return Array.from(groups);
   }, [channels]);
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    const singleCategory = groupedChannels.length === 1;
-    const next: Record<string, boolean> = {};
-    groupedChannels.forEach((g) => {
-      const prev = openGroups[g.category];
-      next[g.category] = prev ?? (singleCategory || g.channels.some((ch) => selectedChannels.includes(ch.code)));
+  const matches = useMemo(() => {
+    if (!query) return grouped;
+    const terms = query.split(/\s+/);
+    return grouped.flatMap(([group, items]) => {
+      const filtered = items.filter(ch => {
+        const text = normalize([group, ch.code, channelLabel(ch.name), ch.description].join(" ")).replaceAll("-", " ");
+        return terms.every(part => text.includes(part));
+      });
+      return filtered.length ? [[group, filtered] as const] : [];
     });
-    setOpenGroups(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupedChannels.map((g) => g.category).join("|"), selectedChannels.join(",")]);
+  }, [grouped, query]);
 
   return (
-    <div className="w-full space-y-3 pb-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium">Channels</span>
-        <button
-          type="button"
-          onClick={onResetFilters}
-          className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-200"
-        >
-          Reset filters
-        </button>
+    <>
+      <div className="filter-heading channel-heading">
+        <FilterSearch label="Search channels" value={selected.query} onChange={selected.setQuery} />
+        {!mobile && <button onClick={filters.reset} className="text-button" aria-label="Reset filters">Reset</button>}
       </div>
-      <div className="flex flex-col gap-3">
-        {groupedChannels.map((group) => {
-          const total = group.channels.reduce((sum, ch) => sum + (channelCounts[ch.code] || 0), 0);
-          const selectedInGroup = group.channels.filter((ch) => selectedChannels.includes(ch.code));
-          const defaultOpen = group.channels.some((ch) => selectedChannels.includes(ch.code));
-          const isOpen = openGroups[group.category] ?? defaultOpen;
+      <Choices name="channels" key={query} rows={grouped.length}>
+        {!matches.length && <span>No matching channels.</span>}
+        {matches.map(([category, items]) => {
+          const count = items.reduce((sum, ch) => sum + (selected.counts[ch.code] || 0), 0);
+          const active = items.some(ch => selected.selected.includes(ch.code));
+          const open = query ? closedFor[category] !== query : expanded[category] ?? (active || grouped.length === 1);
           return (
-            <details
-              key={group.category}
-              className="group select-none rounded-lg border border-gray-200 bg-white/70 shadow-sm dark:border-gray-700 dark:bg-gray-900/60"
-              open={isOpen}
-              onToggle={(e) => {
-                const target = e.currentTarget as HTMLDetailsElement;
-                setOpenGroups((prev) => ({ ...prev, [group.category]: target.open }));
-              }}
-            >
-              <summary className="flex cursor-pointer flex-col gap-1 px-3 py-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2">
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 10 10"
-                      className="h-3 w-3 text-gray-500 transition-transform duration-150 group-open:rotate-90"
-                    >
-                      <path d="M3 1l4 4-4 4V1z" fill="currentColor" />
-                    </svg>
-                    <span className="text-[11px] uppercase tracking-wide">{group.category}</span>
-                  </span>
-                  <span className="text-[10px] text-gray-500 dark:text-gray-400">Total {total}</span>
-                </div>
-                {!isOpen && selectedInGroup.length > 0 ? (
-                  <div className="text-[11px] font-normal text-gray-600 dark:text-gray-300">
-                    Selected: {selectedInGroup.map((ch) => ch.name || ch.code).join(", ")}
-                  </div>
-                ) : null}
-              </summary>
-              <div className="border-t border-gray-200 px-3 py-2 dark:border-gray-700">
-                <div className="flex flex-col gap-2 select-none">
-                  {group.channels.map((ch) => {
-                    const selected = selectedChannels.includes(ch.code);
-                    return (
-                      <label
-                        key={ch.code}
-                        title={ch.description}
-                        className={clsx(
-                          "grid w-full cursor-pointer grid-cols-[auto,1fr] items-start gap-x-3 gap-y-1 rounded-md border px-2 py-2 text-xs",
-                          selected
-                            ? "border-blue-500 bg-blue-50 text-gray-900 dark:border-blue-400 dark:bg-blue-900/40 dark:text-white"
-                            : "border-gray-200 bg-white text-gray-800 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100",
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          className="sr-only"
-                          checked={selected}
-                          onChange={() => onToggleChannel(ch.code)}
-                        />
-                        <div className="flex items-center gap-1">
-                          <span className="font-semibold">{ch.code}</span>
-                          <span className={selected ? "text-gray-800 dark:text-white" : "text-gray-600 dark:text-gray-200"}>{ch.name}</span>
-                          <span
-                            className={clsx(
-                              "ml-1 rounded px-1 text-[10px]",
-                              selected
-                                ? "bg-blue-100 text-blue-900 dark:bg-blue-800 dark:text-blue-50"
-                                : "bg-black/10 text-gray-700 dark:bg-white/10 dark:text-gray-100",
-                            )}
-                          >
-                            {channelCounts[ch.code] || 0}
-                          </span>
-                        </div>
-                        <p
-                          className={clsx(
-                            "col-span-2 text-left text-xs",
-                            selected ? "text-gray-700 dark:text-gray-200" : "text-gray-600 dark:text-gray-300",
-                          )}
-                        >
-                          {ch.description}
-                        </p>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            </details>
+            <div key={category} className="filter-group">
+              <button className="channel-group" data-active={active} aria-expanded={open}
+                onClick={() => {
+                  if (query) setClosedFor(prev => ({ ...prev, [category]: open ? query : "" }));
+                  else setExpanded(prev => ({ ...prev, [category]: !open }));
+                }}>
+                <ChevronRight size={15} />
+                {category}
+                <small>{count}</small>
+              </button>
+              {open && items.map(ch => (
+                <label key={ch.code} className="channel-option">
+                  <input type="checkbox" className="sr-only" checked={selected.selected.includes(ch.code)}
+                    onChange={() => {
+                      // Explicitly keep this group open when the last item is removed.
+                      setExpanded(prev => ({ ...prev, [category]: true }));
+                      selected.toggle(ch.code);
+                    }}
+                  />
+                  <Check aria-hidden="true" size={15} strokeWidth={2.6} />
+                  <strong>{ch.code}</strong>
+                  <span>{channelLabel(ch.name)}</span>
+                  <small>{selected.counts[ch.code] || 0}</small>
+                  {ch.description && <span className="channel-description">{ch.description}</span>}
+                </label>
+              ))}
+            </div>
           );
         })}
-      </div>
-      <div className="mt-2 space-y-2 rounded-lg border border-gray-200 bg-white/70 p-3 shadow-sm dark:border-gray-700 dark:bg-gray-900/60">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">Authors</span>
-          {authorOptions.some((opt) => opt.selected) ? (
-            <button
-              type="button"
-              onClick={onClearAuthors}
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-200"
-            >
-              Clear
-            </button>
-          ) : null}
-        </div>
-        <div className="relative">
-          <input
-            value={authorQuery}
-            onChange={(e) => onAuthorQueryChange(e.target.value)}
-            placeholder="Search authors"
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-700 dark:bg-gray-900"
-          />
-          <div className="mt-2 rounded-lg border border-gray-200 bg-white p-2 text-sm dark:border-gray-800 dark:bg-gray-900">
-            <VirtualizedAuthorList authorOptions={authorOptions} onToggleAuthor={onToggleAuthor} />
-          </div>
-        </div>
-      </div>
+      </Choices>
+    </>
+  );
+}
+
+export function ArchiveFilters({ channels, filters, globalTags }: Props & TagProps) {
+  return (
+    <>
+      <Channels channels={channels} filters={filters} />
+      <AuthorPicker authors={filters.authors} />
+      <ArchiveTags filters={filters} globalTags={globalTags} />
+    </>
+  );
+}
+
+type TagProps = { filters: ArchiveFiltersModel; globalTags: GlobalTag[] };
+
+const priorities = ["Recommended", "Functional", "Untested", "Broken", "Independently Tested"];
+
+export function QuickTags({ filters: { tags }, globalTags }: TagProps) {
+  return (
+    <div className="quick-tags" role="group" aria-label="Common tags">
+      {priorities.map(name => {
+        const tag = tags.all.find(t => t.name === name);
+        return tag && (
+          <TagChip key={tag.id} tag={tag} state={tags.state[name] || 0}
+            count={tags.counts[normalize(name)] || 0}
+            globalTags={globalTags} onToggle={exclude => tags.toggle(name, exclude || tags.excluding)} />
+        );
+      })}
     </div>
+  );
+}
+
+function ArchiveTags({ filters: { tags }, globalTags, mobile = false }: TagProps & { mobile?: boolean }) {
+  const { query, setQuery, excluding, setExcluding } = tags;
+  const options = tags.all.filter(({ name }) => {
+    if (!mobile && priorities.includes(name)) return false;
+    if (!tags.state[name] && !tags.counts[normalize(name)]) return false;
+    return normalize(name).includes(normalize(query.trim()));
+  });
+  return (
+    <div className="tag-filter">
+      <div className="tag-controls">
+        <h2>Tags</h2>
+        <label>
+          <select aria-label="Match tags" value={tags.mode} onChange={event => tags.setMode(event.target.value as "AND" | "OR")}>
+            <option value="AND">Match all</option>
+            <option value="OR">Match any</option>
+          </select>
+          <ChevronDown size={14} />
+        </label>
+        <button aria-pressed={excluding} onClick={() => setExcluding(!excluding)} title="You can also right-click or Shift-click a tag to exclude it">
+          <CircleMinus size={15} /> Exclude
+        </button>
+      </div>
+      <FilterSearch label="Find a tag" value={query} onChange={setQuery} />
+      <Choices name="tags" key={query}>
+        {options.map(tag => (
+          <TagChip key={tag.id} tag={tag} state={tags.state[tag.name] || 0}
+            count={tags.counts[normalize(tag.name)] || 0}
+            globalTags={globalTags}
+            row
+            onToggle={rightClick => tags.toggle(tag.name, rightClick || excluding)}
+          />
+        ))}
+        {!options.length && <span>No matching tags.</span>}
+      </Choices>
+    </div>
+  );
+}
+
+type DrawerProps = Props & TagProps & {
+  countLabel: string;
+  onClose(): void;
+};
+
+export function FilterDialog({ filters, channels, globalTags, countLabel, onClose }: DrawerProps) {
+  const [tab, setTab] = useState("Channels");
+  const tabs = [
+    { name: "Channels", count: filters.channels.selected.length },
+    { name: "Tags", count: filters.tags.active.length },
+    { name: "Authors", count: filters.authors.selected.length },
+  ];
+  const title = "Filter designs";
+
+  return (
+    <Modal label={title} className="filter-drawer" onClose={onClose}>
+      <div className="drawer-title">
+        <h2>{title}</h2>
+        <button className="icon-button" aria-label="Close filters" onClick={onClose}><X size={21} /></button>
+      </div>
+      <div className="filter-tabs" role="group" aria-label="Filter type">
+        {tabs.map(({ name, count }) => (
+          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+            {name}{count > 0 && <small>{count}</small>}
+          </button>
+        ))}
+      </div>
+      <div className="drawer-content">
+        <div hidden={tab !== "Channels"}><Channels channels={channels} filters={filters} mobile /></div>
+        <div hidden={tab !== "Tags"}><ArchiveTags filters={filters} globalTags={globalTags} mobile /></div>
+        <div hidden={tab !== "Authors"}><AuthorPicker authors={filters.authors} mobile /></div>
+      </div>
+      <div className="drawer-submit">
+        <button className="text-button" onClick={filters.reset} aria-label="Reset filters">Reset</button>
+        <button className="button button-gold" onClick={onClose}>Show {countLabel}</button>
+      </div>
+    </Modal>
   );
 }

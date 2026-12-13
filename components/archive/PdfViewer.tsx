@@ -21,9 +21,10 @@ export function PdfViewer({ src, onPageChange }: { src: string; onPageChange?(pa
       if (!containerRef.current) return;
       setWidth(containerRef.current.clientWidth);
     };
-    updateWidth();
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
+    if (!containerRef.current) return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
   }, []);
 
   const updatePageFromScroll = useCallback(() => {
@@ -87,7 +88,7 @@ export function PdfViewer({ src, onPageChange }: { src: string; onPageChange?(pa
         loading={<div className="flex h-full items-center justify-center text-sm text-gray-600 dark:text-gray-300">Loading PDF…</div>}
       >
         {Array.from({ length: numPages }, (_, idx) => {
-          const targetWidth = width ? Math.min(width - 32, 1200) : undefined;
+          const targetWidth = width ? Math.min(width - 32, 1024) : undefined;
           return (
             <div key={idx} className="relative flex justify-center px-4 py-5">
               <div

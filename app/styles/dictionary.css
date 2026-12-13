@@ -1,0 +1,215 @@
+.dictionary-page {
+  width: min(1250px, 100% - clamp(2rem, 5vw, 5rem));
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: clamp(18rem, 26vw, 22rem) minmax(0, 1fr);
+  gap: clamp(2rem, 4vw, 4rem);
+  align-items: start;
+  min-height: calc(100dvh - var(--header-height));
+}
+.term-index {
+  position: sticky;
+  top: var(--header-height);
+  height: calc(100dvh - var(--header-height));
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: 1.2rem;
+  border-right: 1px solid var(--line);
+}
+.term-tools { flex-shrink: 0; }
+.term-sort {
+  min-height: 60px;
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.term-sort [role=status] { font-size: .95rem; font-weight: 640; font-variant-numeric: tabular-nums; }
+.alphabet {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 1px;
+  padding-bottom: .625rem;
+  margin-bottom: .4rem;
+  border-bottom: 1px solid var(--line);
+}
+.alphabet button {
+  height: 27px;
+  border-radius: 5px;
+  font: 560 .79rem var(--mono);
+  color: var(--copy);
+}
+.alphabet button:hover, .alphabet button:focus-visible { color: var(--accent); background: var(--accent-soft); }
+.term-index :focus-visible { outline-offset: -2px; }
+.term-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: .375rem;
+  padding-bottom: 1.5rem;
+  margin-right: -.375rem;
+}
+.term-link {
+  display: flex;
+  align-items: center;
+  gap: .475rem;
+  padding: .55rem .45rem;
+  border-radius: 6px;
+  font-size: .885rem;
+  line-height: 1.32;
+  color: var(--copy);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.term-link:hover { color: var(--ink); background: var(--hover); }
+.term-link[aria-current] { color: var(--ink); background: var(--accent-soft); }
+.term-link strong { font-weight: 570; }
+.term-caption { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.term-caption small {
+  font-size: .765rem;
+  line-height: 1.35;
+  color: var(--muted);
+  margin-left: .45rem;
+}
+.term-link[aria-current] small { color: var(--copy); }
+.term-summary { display: none; }
+.term-letter {
+  font: 650 .78rem/1.49 var(--mono);
+  color: var(--accent);
+  align-self: flex-start;
+  width: 1.1rem;
+  flex-shrink: 0;
+}
+.term-link > svg { opacity: 0; color: var(--muted); }
+.term-link:hover > svg, .term-link:focus-visible > svg { opacity: 1; }
+.term-link[aria-current] > svg { opacity: 1; color: var(--accent); }
+.term-link .term-ai { font: 600 .71rem var(--mono); color: var(--accent); }
+.term-reader { min-width: 0; padding-block: clamp(2.75rem, 5vw, 4.5rem) 4rem; }
+.term-reader:focus { outline: none; }
+.term-reader .all-terms { display: none; }
+.definition { min-width: 0; container: definition / inline-size; }
+.definition-heading { display: flex; gap: .75rem; justify-content: space-between; align-items: flex-start; }
+.definition-heading h1 {
+  font-weight: 700;
+  letter-spacing: -.043em;
+  line-height: 1.12;
+  font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.definition-heading button { flex: none; }
+.term-aliases { margin-top: .65rem; font-size: .965rem; color: var(--muted); line-height: 1.55; }
+.definition-body {
+  margin-top: 1.5rem;
+  max-width: 70ch;
+  font-size: 1.075rem;
+  line-height: 1.7;
+}
+.definition-status { font-size: .83rem; margin-top: .65rem; color: var(--muted); }
+.definition-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .625rem 1.25rem;
+  margin-top: 1.35rem;
+  font-size: .825rem;
+  color: var(--muted);
+}
+.definition-meta a { display: inline-flex; align-items: center; gap: .32rem; font-weight: 540; color: var(--copy); }
+.definition-meta a:hover { color: var(--accent); }
+.term-designs { margin-top: 2rem; padding-top: 1.625rem; border-top: 1px solid var(--line); }
+.term-designs h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.025em; }
+.term-design-list {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .625rem;
+}
+.term-design {
+  display: flex;
+  align-items: center;
+  gap: .95rem;
+  height: 100%;
+  min-height: 82px;
+  color: var(--ink);
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  padding-right: .75rem;
+  transition: border-color .15s;
+}
+.term-design[aria-current] { border-color: var(--accent-line); background: var(--accent-soft); }
+.term-design > strong:first-child { padding-left: 1rem; }
+.term-thumbnail {
+  display: block;
+  position: relative;
+  flex: 0 0 25%;
+  align-self: stretch;
+  background-color: var(--raised);
+  border-right: 1px solid var(--line);
+}
+.term-thumbnail img { object-fit: contain; padding: .4rem; }
+.term-design > span + span { padding-block: .65rem; }
+.term-design strong { display: block; font-size: .9rem; line-height: 1.25; font-weight: 615; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.term-design small { display: block; color: var(--muted); margin-top: .275rem; font-size: .75rem; line-height: 1.4; }
+.term-design small b { font: 540 .7rem var(--mono); color: var(--copy); margin-right: .35rem; }
+a.term-design:hover { border-color: var(--accent-line); color: var(--accent); }
+@container definition (max-width: 635px) {
+  .term-design-list { grid-template-columns: 1fr; }
+  .term-design { min-height: 74px; }
+}
+.definition-inline { max-width: 780px; margin-inline: auto; }
+.definition-inline .inline-link { margin-bottom: 1rem; }
+.definition-modal {
+  width: min(48rem, 100% - 2rem);
+  max-width: none;
+  max-height: none;
+  background-color: var(--canvas);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 1rem 4rem #05061042;
+  overflow: hidden;
+}
+.definition-scroll { max-height: 85dvh; overflow-y: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 2rem); }
+.definition-modal .definition-heading h1 { font-size: 1.75rem; }
+.definition-modal .definition-heading button { margin: -.4rem -.4rem 0 0; }
+.definition-modal .definition-body { font-size: 1rem; margin-top: 1rem; }
+.definition-modal .term-designs { margin-top: 1.5rem; padding-top: 1rem; }
+@media (min-width: 841px) and (max-height: 440px) {
+  .term-tools .alphabet { display: none; }
+}
+@media (max-width: 840px) {
+  .dictionary-page { display: block; }
+  .dictionary-page[data-reading=true] .term-index,
+  .dictionary-page[data-reading=false] .term-reader { display: none; }
+  .term-index { padding: 0; height: auto; border: none; display: block; position: static; }
+  .term-tools { position: sticky; background: var(--canvas); top: var(--header-height); z-index: 1; }
+  .term-sort { min-height: 54px; }
+  .alphabet { margin-bottom: 0; }
+  .alphabet button { height: 32px; font-size: .865rem; }
+  .term-list { padding: 0 0 1.25rem; margin: 0; overflow: visible; }
+  .term-link, .term-link[aria-current] {
+    scroll-margin-top: 132px;
+    color: var(--ink);
+    padding: .75rem .25rem;
+    border-radius: 0;
+    font-size: .94rem;
+    background: transparent;
+    border-bottom: 1px solid var(--line);
+  }
+  .term-link > svg, .term-link[aria-current] > svg { opacity: 1; color: var(--muted); }
+  .term-link:active { background: var(--hover); }
+  .term-summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .84rem; line-height: 1.45; margin-top: .25rem; color: var(--copy); }
+  .term-reader { padding: .75rem 0 2.75rem; }
+  .term-reader .all-terms { display: inline-flex; margin-bottom: 1rem; }
+  .term-reader .definition-body { margin-top: 1rem; font-size: 1rem; }
+}
+@media (max-width: 600px) {
+  .definition-modal { width: calc(100% - 1rem); }
+  .definition-modal .definition-heading h1 { font-size: 1.475rem; }
+  .term-design { gap: .725rem; }
+}
