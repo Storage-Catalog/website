@@ -462,81 +462,101 @@ function frame(name, progress) {
         line(q(start, -0.46, 0.48 + i * 0.21), q(start - 0.37 * p, -0.45, 0.48 + i * 0.21), 1.23, ink, 0.7);
     }
   }
-  function lamp(p) {
-    camera(100, 144, 34, 23, 116);
-    shade(0.28, -0.15, 1.74, 1.54, 0.87);
-    const on = p > 0.52;
-    if (on) {
-      const base = q(0, 0, 0.65);
-      const g = ctx.createRadialGradient(...base, 0, ...base, 110);
-      g.addColorStop(0, "#ffd964b4");
-      g.addColorStop(0.5, "#ffaf239a");
-      g.addColorStop(1, "#ffb33c00");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 270, 214);
+  // A wall-mounted lever directly powers the solid support block.
+  // The torch it supports lights when the lever is off.
+  function inverter(progress) {
+    camera(94, 173, 39, 21, 143);
+    shade(0, 0, 1.16, 1.1, 0.82);
+    const block = cube(-0.5, -0.5, 0, 1, 1, 1, ["#c6cbd2", "#949fae", "#f5f7fb"], 2.4, "stone");
+    for (const side of [block.s, block.e]) {
+      line(side(0.03, 0.04), side(0.98, 0.04), 1.4, "#ffffff", 0.89);
+      line(side(0.95, 0.09), side(0.96, 0.92), 1.25, "#444c61", 0.8);
+      line(side(0.05, 0.97), side(0.94, 0.96), 1.53, ink, 0.62);
+      hatch(side(0.11, 0.96), side(0.98, 0.96), [5, -8], ink, 0.85, 0.37);
     }
-    let f = cube(-0.53, -0.53, 0, 1.06, 1.06, 1.06, ["#572e26", "#46202b", "#8c4725"], 2.4, "wood");
-    for (let [i, at] of [f.s, f.e, f.t].entries()) {
-      line(at(0.06, 0.07), at(0.922, 0.061), 2, ink);
-      line(at(0.88, 0.927), at(0.047, 0.93), 2, ink);
-      line(at(0.49, 0), at(0.51, 1), 2.35, "#311421");
-      line(at(0.005, 0.48), at(1, 0.51), 2.35, "#301924");
-      for (let x of [0.08, 0.527])
-        for (let y of [0.08, 0.526]) {
-          let block = (a, b) => at(x + a * 0.39, y + b * 0.39);
-          let pts = [
-            [0.09, 0.01],
-            [0.87, 0],
-            [1, 0.17],
-            [0.985, 0.848],
-            [0.844, 0.99],
-            [0.118, 1],
-            [0.01, 0.822],
-            [0, 0.12],
-          ].map(([a, b]) => block(a, b));
-          const warm = on ? ["#ffc441", "#ed8f17", "#ffdf83"] : ["#af5125", "#88391e", "#cb7437"];
-          wash(pts, warm[i]);
-          trace(pts, 1.67);
-          const pts2 = pts.map((v) => mix(v, block(0.5, 0.5), 0.27));
-          wash(pts2, on ? "#ffe26c" : "#df7d32", 0.83);
-          line(block(0.12, 0.14), block(0.84, 0.14), 2.2, on ? "#fffdc9" : "#f7ab65", 0.9);
-          line(block(0.137, 0.19), block(0.122, 0.65), 1.54, on ? "#ffffff" : "#fba756", 0.9);
-          line(block(0.18, 0.8), block(0.834, 0.8), 1.52, "#631a14", 0.6);
-          let light = block(0.58, 0.47);
-          if (on) {
-            dot(light, 9, "#ffffc1", 0.48);
-            dot(light, 4, "#fffff0", 0.66);
-          } else hatch(block(0.02, 0.873), block(0.75, 0.945), [5, -5], ink, 0.88, 0.52);
-        }
+
+    const lit = progress < 0.67;
+    const tip = q(0, 0, 1.51);
+    if (lit) {
+      const glow = ctx.createRadialGradient(...tip, 3, ...tip, 37);
+      glow.addColorStop(0, "#ffc347c7");
+      glow.addColorStop(0.42, "#ff72294d");
+      glow.addColorStop(1, "#ff5c1000");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, cw, ch);
+      wash(
+        [block.t(0.15, 0.55), block.t(0.44, 0.32), block.t(0.71, 0.46), block.t(0.53, 0.76)],
+        "#ff8038",
+        0.27,
+      );
     }
-    const col = on ? "#fb2411" : "#8d1918";
-    let wire = [
-      [0.57, -0.24],
-      [0.82, -0.24],
-      [0.83, -0.88],
-      [0.59, -0.91],
-    ];
-    for (let i = 0; i < 3; i++) {
-      let a = q(...wire[i], 0.005),
-        b = q(...wire[i + 1], 0.005);
-      stroke(a, b, "#70170b", 9, 0.3, 0.84);
-      stroke(a, b, col, 7, 0.33, 0.9);
-      stroke(add(a, [0, -1.6]), add(b, [0, -1.6]), on ? "#ffaf4e" : "#e64828", 1.5);
-      for (let k = 0; k < 10; k++) dot(jitter(mix(a, b, rand()), 4), r(0.3, 1.6), col);
+    cube(-0.072, -0.072, 1, 0.144, 0.144, 0.427, ["#bb6a2e", "#8d4526", "#d18032"], 1.88, "wood");
+    const torch = cube(
+      -0.14,
+      -0.14,
+      1.398,
+      0.28,
+      0.28,
+      0.27,
+      lit ? ["#ff3018", "#ca1910", "#ff6f25"] : ["#8b3327", "#561322", "#b2312d"],
+      2.04,
+    );
+    for (const side of [torch.s, torch.e, torch.t]) {
+      plate(side, 0.235, 0.217, 0.53, 0.56, lit ? "#ffbd23" : "#6e1818", 0.78);
+      if (lit) plate(side, 0.337, 0.317, 0.31, 0.347, "#fff9a3", 0);
     }
-    cube(-0.082, -1.2, 0, 0.726, 0.565, 0.147, ["#968d88", "#5c5254", "#bebbb5"], 1.87, "rock");
-    let ax0 = q(0.28, -0.94, 0.134),
-      b = q(0.28 + (0.5 - p) * 0.63, -0.94, 0.74);
-    line(ax0, b, 14.53, ink);
-    line(ax0, b, 9.8, "#b66b28");
-    line(add(ax0, [-3, 0]), add(b, [-3, 0]), 2.1, "#ffdb78");
-    stroke(mix(ax0, b, 0.86), b, ink, 15, 0.06);
-    if (on) {
-      for (let i = 0; i < 3; i++) {
-        let a = add(q(0.4, 0.3, 1.08), [6 + i * 9, -10 + i * 6]);
-        line(a, add(a, [3 + i * 5, -14 + i * 4]), 2.3, "#e59924");
+    if (lit) {
+      for (let [dx, dy] of [
+        [-32, -7],
+        [-22, -23],
+        [23, -21],
+        [33, -5],
+      ]) {
+        let start = add(tip, [dx, dy]);
+        line(start, add(start, [dx * 0.36, dy * 0.38]), 2.26, "#eb4924");
       }
+      for (let [dx, dy] of [
+        [-27, 7],
+        [18, -27],
+        [26, 9],
+      ])
+        dot(add(tip, [dx, dy]), 2.42, "#fc4823");
     }
+
+    seedBlock(47);
+    let mount = cube(
+      -0.198,
+      -0.689,
+      0.212,
+      0.396,
+      0.189,
+      0.575,
+      ["#818189", "#68646d", "#b9babe"],
+      2.11,
+      "rock",
+    );
+    for (let [u, v] of [
+      [0.22, 0.17],
+      [0.78, 0.17],
+      [0.22, 0.84],
+      [0.78, 0.84],
+    ])
+      dot(mount.s(u, v), 1.78, ink);
+    const theta = 0.87 - progress * 1.72;
+    const handle = (t, u, h) =>
+      q(u, -0.68 - t * cos(theta) + h * sin(theta), 0.501 + t * sin(theta) + h * cos(theta));
+    const stem = (t, u, h) => handle(t, u * 0.0625, h * 0.0625);
+    const side = theta > 0.46 ? -1 : 1;
+    const shaft = (a, b, s, e, t) => {
+      face([stem(a, 1, 1), stem(b, 1, 1), stem(b, 1, -1), stem(a, 1, -1)], e, 1.95, "wood");
+      face([stem(a, -1, side), stem(a, 1, side), stem(b, 1, side), stem(b, -1, side)], s, 1.89, "wood");
+      face([stem(b, -1, 1), stem(b, 1, 1), stem(b, 1, -1), stem(b, -1, -1)], t, 1.68);
+    };
+    dot(handle(0, 0, 0), 9.4, ink);
+    shaft(0.01, 0.472, "#d99643", "#a95a2a", "#ffc376");
+    shaft(0.466, 0.598, "#766b62", "#433a3a", "#6f6762");
+    line(stem(0.024, -0.6, side), stem(0.41, -0.6, side), 1.37, "#ffe3a8", 0.93);
+    if (!lit) dot(mount.s(0.5, 0.45), 2.74, "#f6230a");
   }
   function book(p) {
     camera(96, 154, 22, 24, 126);
@@ -669,7 +689,7 @@ function frame(name, progress) {
     sorting: sorter,
     boxes: shulker,
     transport,
-    logic: lamp,
+    logic: inverter,
     reference: book,
   };
   illustrations[name](progress);
