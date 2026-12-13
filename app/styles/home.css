@@ -427,7 +427,7 @@
 .topic-sketch {
   width: min(100%, 10.5rem);
   aspect-ratio: 19 / 15;
-  background: url("/subjects/subjects.webp") no-repeat 0 0 / 600% 100%;
+  background: var(--topic-sheet) no-repeat 0 0 / 600% 100%;
   margin-bottom: .7rem;
 }
 .topic-sketch[data-ready=true] {

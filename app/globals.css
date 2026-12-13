@@ -55,6 +55,7 @@
   --mf-storage: url("/mf005/storage.webp");
   --mf-routing: url("/mf005/routing.webp");
   --mf-clock: url("/mf005/clock.webp");
+  --topic-sheet: url("/subjects/subjects.webp");
   --page-width: 1240px;
   --gutter: clamp(1.125rem, 5vw, 5rem);
   --header-height: 74px;
@@ -91,6 +92,7 @@
     --mf-storage: url("/mf005/storage-dark.webp");
     --mf-routing: url("/mf005/routing-dark.webp");
     --mf-clock: url("/mf005/clock-dark.webp");
+    --topic-sheet: url("/subjects/subjects-dark.webp");
   }
 }
 
