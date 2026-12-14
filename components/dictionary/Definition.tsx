@@ -68,7 +68,7 @@ function DesignReferences({ codes, currentPost, onLinkClick }: ReferenceProps) {
           const src = getPostPreview(post);
           const content = (
             <>
-              <span className="term-thumbnail grid-paper">
+              <span className="term-thumbnail">
                 {src && <LoadingImage src={src} alt="" fill unoptimized />}
               </span>
               <span>

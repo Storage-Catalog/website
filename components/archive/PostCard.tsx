@@ -42,7 +42,7 @@ export const PostCard = memo(function PostCard({ post, sortKey, onNavigate, glob
           if (onNavigate) event.cancel();
         }}
       >
-        <div className="design-thumb grid-paper">
+        <div className="design-thumb">
           {displaySrc ? (
             <LoadingImage src={displaySrc} alt="" fill unoptimized />
           ) : <Box size={32} strokeWidth={1} aria-label="No preview" />}

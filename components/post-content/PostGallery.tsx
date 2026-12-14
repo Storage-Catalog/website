@@ -43,7 +43,7 @@ export function PostGallery({ images, activeImageIndex, setActiveImageIndex, pre
       event.preventDefault();
       step(event.key === "ArrowRight" ? 1 : -1);
     }}>
-      <div className="gallery-frame grid-paper">
+      <div className="gallery-frame">
         {onClose && <button type="button" aria-label="Close image" className="gallery-control gallery-close" onClick={onClose}><X size={20} /></button>}
         <div
           className="gallery-image"
@@ -95,7 +95,7 @@ export function PostGallery({ images, activeImageIndex, setActiveImageIndex, pre
         <div ref={strip} className="gallery-strip">
           {images.map((image, i) => (
             <button key={image.id} type="button" aria-pressed={index === i}
-              aria-label={`Show image ${i + 1}`} className="grid-paper"
+              aria-label={`Show image ${i + 1}`}
               title={image.description || image.name} onClick={() => setActiveImageIndex(i)}>
               <LoadingImage src={image.path || image.url} alt="" fill unoptimized />
             </button>

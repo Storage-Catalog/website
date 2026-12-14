@@ -189,7 +189,7 @@
   overscroll-behavior: contain;
 }
 .gallery-modal::backdrop { background: #07080cef; }
-.gallery-modal .gallery-frame { aspect-ratio: auto; height: 87dvh; max-height: none; background-image: none; }
+.gallery-modal .gallery-frame { aspect-ratio: auto; height: 87dvh; max-height: none; }
 .gallery-modal .gallery:has(.gallery-strip) .gallery-frame { height: calc(87dvh - 85px); }
 .gallery-modal figcaption { color: #f6f7fa; }
 @media (max-width: 600px) {

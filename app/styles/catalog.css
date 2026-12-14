@@ -61,10 +61,14 @@
   --more-height: 25px;
   display: flex;
   flex-direction: column;
-  padding-right: .875rem;
+  /* Include the wider channel rows inside the sidebar's scroll boundary. */
+  margin-left: -.875rem;
+  padding-inline: .875rem;
   padding-bottom: 1rem;
   min-width: 0;
   height: calc(100dvh - var(--header-height));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   border-right: 1px solid var(--line);
 }
 /* Size the channel viewport by its collapsed rows, independent of opened
@@ -585,7 +589,6 @@
   .filter-sidebar .tag-filter { margin-top: .45rem; flex-basis: min(11.75rem, 27dvh); }
 }
 @media (max-height: 530px) {
-  .filter-sidebar { overflow-y: auto; }
   .filter-sidebar .channels-choices { flex: none !important; }
   .filter-sidebar .more-choices { display: none; }
   .filter-sidebar .tag-filter { flex: none; }

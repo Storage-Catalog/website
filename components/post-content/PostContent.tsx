@@ -317,7 +317,7 @@ export function PostContent({ post, data, schemaStyles, dictionaryTooltips, glob
 
       <div className="post-layout">
         {preview ? (
-          <div className="gallery-frame grid-paper">
+          <div className="gallery-frame">
             <LoadingImage src={preview} fill alt={post.entry.name} unoptimized />
           </div>
         ) : (

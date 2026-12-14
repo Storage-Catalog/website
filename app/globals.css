@@ -50,7 +50,6 @@
   --discord-link: #5846b3;
   --external-link: #0864ad;
   --external-hover: #064678;
-  --grid: #4055730d;
   --glass-alpha: .86;
   /* Match the homepage art to the theme before hydration. */
   --mf-storage: url("/mf005/storage.webp");
@@ -89,7 +88,6 @@
     --external-hover: #99c8ff;
     --design-link: #70dcb6;
     --discord-link: #b7a3ff;
-    --grid: #eeebff0c;
     --glass-alpha: .17;
     --mf-storage: url("/mf005/storage-dark.webp");
     --mf-routing: url("/mf005/routing-dark.webp");
@@ -208,12 +206,6 @@
   text-transform: uppercase;
   letter-spacing: .08em;
   color: var(--muted);
-}
-.grid-paper {
-  background-image: linear-gradient(var(--grid) 1px, transparent 1px),
-                    linear-gradient(to right, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-position: center;
 }
 .loading-image-spinner { animation: loading-image-spinner-reveal 150ms ease-out 1s forwards; }
 @keyframes loading-image-spinner-reveal { to { opacity: 1; } }

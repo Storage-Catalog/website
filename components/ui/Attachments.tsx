@@ -90,7 +90,7 @@ export function AttachmentCard({
       <article className="file" data-kind={file.kind}>
         {isVideo && <Video att={att} title={title} url={sourceURL} />}
         {file.kind === "image" && onView && att.canDownload && (
-          <button type="button" className="file-media grid-paper" aria-label={`View ${title}`}
+          <button type="button" className="file-media" aria-label={`View ${title}`}
             onClick={() => onView({ ...att, path: sourceURL })}>
             <Image src={sourceURL} alt={att.description || title} width={640} height={360} unoptimized />
           </button>

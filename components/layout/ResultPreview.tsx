@@ -33,7 +33,7 @@ export default function ResultPreview({ href, post, term, globalTags }: Props) {
   return (
     <>
       {src && (
-        <div className="preview-image grid-paper">
+        <div className="preview-image">
           <LoadingImage key={src} src={src} fill unoptimized alt="" loading="eager" />
         </div>
       )}
