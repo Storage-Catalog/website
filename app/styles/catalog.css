@@ -220,6 +220,8 @@
 .channel-group:hover, .author-list button:hover, .channel-option:hover { background: var(--hover); color: var(--ink); }
 .channel-option, .author-list button { font-size: .8rem; font-weight: 450; min-height: 31px; }
 .channel-option {
+  /* Keep the absolute screen-reader checkbox inside the channel scrollport. */
+  position: relative;
   display: grid;
   grid-template-columns: 15px 1.6rem minmax(0, 1fr) auto;
   row-gap: .155rem;
