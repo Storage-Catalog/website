@@ -1,8 +1,18 @@
-export type AttachmentKind = "litematic" | "schematic" | "wdl" | "youtube" | "video" | "image" | "pdf" | "csv" | "other";
+export type CreaViewerKind = "litematic" | "schematic" | "wdl" | "crea" | "zip";
+export type ViewerKind = CreaViewerKind | "pdf" | "csv";
+export type AttachmentKind = ViewerKind | "youtube" | "video" | "image" | "other";
+export interface CatalogViewer {
+  mode?: "builtin" | "parent" | "hidden";
+  label?: string;
+  /** Sent as CatalogAction.actionId in parent mode. */
+  actionId?: string;
+}
 export interface CatalogEmbedConfig {
   actions?: Array<{ id: string; label: string; kinds: AttachmentKind[] }>;
   download?: Partial<Record<AttachmentKind, "keep" | "replace" | "hide">>;
-  viewSchematic?: { mode?: "builtin" | "parent" | "hidden"; label?: string };
+  /** Shared defaults for litematic and schematic. Per-kind viewers take precedence. */
+  viewSchematic?: Omit<CatalogViewer, "actionId">;
+  viewers?: Partial<Record<ViewerKind, CatalogViewer>>;
   appearance?: { compact?: boolean; hideNavigation?: boolean; hideFooter?: boolean; theme?: "light" | "dark" | "system" };
   actionTimeoutMs?: number;
 }
@@ -10,6 +20,7 @@ export type ResolvedCatalogEmbedConfig = {
   actions: NonNullable<CatalogEmbedConfig["actions"]>;
   download: Required<NonNullable<CatalogEmbedConfig["download"]>>;
   viewSchematic: Required<NonNullable<CatalogEmbedConfig["viewSchematic"]>>;
+  viewers: Record<ViewerKind, Required<CatalogViewer>>;
   appearance: Required<NonNullable<CatalogEmbedConfig["appearance"]>>;
   actionTimeoutMs: number;
 };
@@ -23,6 +34,30 @@ export interface CatalogFilters {
   sort?: "newest" | "oldest" | "archived" | "archivedOldest" | "az";
 }
 export interface CatalogPost { id: string; code: string; title: string; url: string }
+export interface WorldMetadata {
+  path: string;
+  levelName?: string;
+  version?: string;
+  error?: string;
+}
+export interface CreaSessionMetadata {
+  /** Relative folder inside the ZIP, or "." for a stand-alone session. */
+  path: string;
+  containerVersion: number;
+  inputVersion?: number;
+  appVersion?: string;
+  shape: "Light" | "Sparse" | "Full";
+  timelines: number;
+  maxTick: number;
+  scriptFiles: number;
+  schematics: number;
+  tests?: {
+    batches: number;
+    fixtures: number;
+    unfinishedBatches: number;
+    results?: { passed: number; failed: number; errors: number; cancelled: number; incomplete: number };
+  };
+}
 export interface CatalogAttachment {
   id: string;
   kind: AttachmentKind;
@@ -32,9 +67,13 @@ export interface CatalogAttachment {
   canDownload: boolean;
   contentType: string;
   sizeBytes?: number;
+  image?: { width: number; height: number };
   litematic?: { version?: string; size?: string; error?: string };
   schematic?: { version?: string; size?: string; error?: string };
-  wdl?: { version?: string; error?: string };
+  wdl?: { version?: string; error?: string; optimized?: boolean };
+  wdls?: WorldMetadata[];
+  /** Saved sessions in this file, independent of any shared Test with Crea record. */
+  creaSessions?: CreaSessionMetadata[];
 }
 interface Envelope { namespace: string; version: 1; sessionId: string }
 export interface CatalogReady extends Envelope { type: "ready"; capabilities: string[] }

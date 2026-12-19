@@ -274,7 +274,7 @@
 .file-media:hover span { color: #1c1c1e; background: var(--gold); }
 .file[data-kind=image] .file-media { background-color: var(--raised); }
 .file[data-kind=image] img { object-fit: contain; }
-.schematic-modal, .viewer-modal {
+.viewer-modal {
   width: 100%;
   max-width: none;
   height: 100dvh;
@@ -282,7 +282,6 @@
   overflow: hidden;
   border: none;
 }
-.schematic-modal iframe { width: 100%; height: 100%; }
 @media (min-width: 741px) {
   #files .file:only-child:not([data-kind=image]) .file-content {
     display: grid;

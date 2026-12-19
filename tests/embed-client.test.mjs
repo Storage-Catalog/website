@@ -58,6 +58,28 @@ test("client ignores wrong windows, origins, and stale sessions", async (t) => {
   assert.equal(actions.length, 1);
 });
 
+test("a parent viewer receives the attachment and reports the result under the click request ID", async (t) => {
+  const viewer = { mode: "parent", actionId: "open-file", label: "Open here" };
+  const h = harness(t, { viewers: { crea: viewer, wdl: viewer, zip: viewer } });
+  await h.client.ready;
+  assert.deepEqual(h.messages[1].payload.viewers.crea, viewer);
+  const received = [];
+  h.client.on("action", event => received.push(event));
+  const attachment = {
+    id: "session", kind: "crea", name: "test.crea.zip",
+    downloadUrl: "https://files.example/test.crea.zip", canDownload: true,
+  };
+  const context = { location: "comment", commentId: "42" };
+  h.receive({ type: "action", actionId: viewer.actionId, requestId: "click-1", attachment, context });
+  assert.equal(received.length, 1);
+  assert.equal(received[0].actionId, viewer.actionId);
+  assert.deepEqual(received[0].attachment, attachment);
+  assert.deepEqual(received[0].context, context);
+  await h.client.reportAction(received[0].requestId, "success", "Loaded");
+  assert.equal(h.messages.at(-1).type, "actionResult");
+  assert.deepEqual(h.messages.at(-1).payload, { actionRequestId: "click-1", status: "success", message: "Loaded" });
+});
+
 test("document reload reconnects and reapplies the last successful configuration", async (t) => {
   const h = harness(t);
   await h.client.ready;

@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "old/**",
+    // Generated ONNX Runtime glue shipped alongside its WASM binary.
+    "public/ort/ort-wasm-simd-threaded.mjs",
   ]),
 ]);
 

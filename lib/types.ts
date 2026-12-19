@@ -74,7 +74,32 @@ export type BaseAttachment = {
     canDownload: boolean, // Whether the file can be downloaded
 }
 
+export type WorldMetadata = {
+    path: string;
+    levelName?: string;
+    version?: string;
+    error?: string;
+};
+
+type Totals = { passed: number; failed: number; errors: number; cancelled: number; incomplete: number };
+type SavedTests = { batches: number; fixtures: number; unfinishedBatches: number; results?: Totals };
+
+export type CreaSessionMetadata = {
+    /** Folder relative to the uploaded ZIP. A stand-alone session uses ".". */
+    path: string;
+    containerVersion: number;
+    inputVersion?: number;
+    appVersion?: string;
+    shape: "Light" | "Sparse" | "Full";
+    timelines: number;
+    maxTick: number;
+    scriptFiles: number;
+    schematics: number;
+    tests?: SavedTests;
+};
+
 export type Attachment = BaseAttachment & {
+    image?: { width: number; height: number },
 
     // For litematics
     litematic?: {
@@ -83,18 +108,23 @@ export type Attachment = BaseAttachment & {
         error?: string,
     },
 
-    // For schematics
+    // For WorldEdit schematics
     schematic?: {
         version?: string,
         size?: string,
         error?: string,
     },
 
-    // For wdl files
+    // Legacy world download summary
     wdl?: {
         version?: string, // Minecraft version
         error?: string, // Error message if any
+        optimized?: boolean,
     },
+    wdls?: WorldMetadata[],
+
+    /** One per saved session in this upload. Independent of the shared Test with Crea record. */
+    creaSessions?: CreaSessionMetadata[],
 
     // For youtube links
     youtube?: {

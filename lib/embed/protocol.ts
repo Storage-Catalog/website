@@ -1,26 +1,44 @@
-import type { SortKey } from "../types";
+import type { Attachment, SortKey } from "../types";
 import { siteConfig } from "../siteConfig";
 
 export const EMBED_NAMESPACE = siteConfig.embedNamespace;
 export const EMBED_VERSION = 1;
-export const EMBED_CAPABILITIES = ["attachmentActions", "viewSchematic", "actionResults", "navigation", "state", "filters", "appearance"] as const;
-export const ATTACHMENT_KINDS = ["litematic", "schematic", "wdl", "youtube", "video", "image", "pdf", "csv", "other"] as const;
+export const EMBED_CAPABILITIES = ["attachmentActions", "viewSchematic", "viewers", "actionResults", "navigation", "state", "filters", "appearance"] as const;
+export const SCHEMATIC_VIEWER_KINDS = ["litematic", "schematic"] as const;
+export const CREA_VIEWER_KINDS = [...SCHEMATIC_VIEWER_KINDS, "wdl", "crea", "zip"] as const;
+export const VIEWER_KINDS = [...CREA_VIEWER_KINDS, "pdf", "csv"] as const;
+export const ATTACHMENT_KINDS = [...VIEWER_KINDS, "youtube", "video", "image", "other"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
-/** Kinds that get the built-in or parent schematic viewer. */
-export const SCHEMATIC_VIEWER_KINDS: readonly AttachmentKind[] = ["litematic", "schematic"];
+export type ViewerKind = (typeof VIEWER_KINDS)[number];
+export function isViewerKind(kind: AttachmentKind): kind is ViewerKind {
+  return VIEWER_KINDS.some(viewer => viewer === kind);
+}
+type ViewerConfig = { mode: "builtin" | "parent" | "hidden"; label: string };
+type ViewerButton = ViewerConfig & { actionId: string };
 type DownloadMode = "keep" | "replace" | "hide";
 export type EmbedAction = { id: string; label: string; kinds: AttachmentKind[] };
 export type EmbedConfig = {
   actions: EmbedAction[];
   download: Record<AttachmentKind, DownloadMode>;
-  viewSchematic: { mode: "builtin" | "parent" | "hidden"; label: string };
+  viewSchematic: ViewerConfig;
+  viewers: Record<ViewerKind, ViewerButton>;
   appearance: { compact: boolean; hideNavigation: boolean; hideFooter: boolean; theme: "light" | "dark" | "system" };
   actionTimeoutMs: number;
 };
+const creaViewer = { mode: "builtin", label: "Open in Crea" } as const;
 export const DEFAULT_EMBED_CONFIG: EmbedConfig = {
   actions: [],
   download: Object.fromEntries(ATTACHMENT_KINDS.map((kind) => [kind, "keep"])) as Record<AttachmentKind, DownloadMode>,
-  viewSchematic: { mode: "builtin", label: "View Schematic" },
+  viewSchematic: { ...creaViewer },
+  viewers: {
+    litematic: { ...creaViewer, actionId: "view-schematic" },
+    schematic: { ...creaViewer, actionId: "view-schematic" },
+    wdl: { ...creaViewer, actionId: "view-wdl" },
+    crea: { ...creaViewer, actionId: "view-crea" },
+    zip: { ...creaViewer, actionId: "view-zip" },
+    pdf: { mode: "builtin", label: "View PDF", actionId: "view-pdf" },
+    csv: { mode: "builtin", label: "View spreadsheet", actionId: "view-csv" },
+  },
   appearance: { compact: false, hideNavigation: false, hideFooter: false, theme: "system" },
   actionTimeoutMs: 60_000,
 };
@@ -32,9 +50,12 @@ export type EmbedPost = { id: string; code: string; title: string; url: string }
 export type EmbedAttachment = {
   id: string; kind: AttachmentKind; name: string; downloadUrl: string | null;
   sourceUrl: string; canDownload: boolean; contentType: string; sizeBytes?: number;
-  litematic?: { version?: string; size?: string; error?: string };
-  schematic?: { version?: string; size?: string; error?: string };
-  wdl?: { version?: string; error?: string };
+  image?: Attachment["image"];
+  litematic?: Attachment["litematic"];
+  schematic?: Attachment["schematic"];
+  wdl?: Attachment["wdl"];
+  wdls?: Attachment["wdls"];
+  creaSessions?: Attachment["creaSessions"];
 };
 export type AttachmentContext = { location: "post" | "comment"; commentId?: string };
 export type EmbedPostState = { post: EmbedPost; attachments: EmbedAttachment[]; loading: boolean };
@@ -61,20 +82,33 @@ function stringList(value: unknown, name: string): string[] {
   if (!Array.isArray(value) || value.length > 100) throw new EmbedError("INVALID_ARGUMENT", `${name} must be an array with at most 100 items.`);
   return [...new Set(value.map((item) => textValue(item, name)))];
 }
-function knownKeys(value: Record<string, unknown>, keys: string[]) {
+function knownKeys(value: Record<string, unknown>, keys: readonly string[]) {
   if (Object.keys(value).some((key) => !keys.includes(key))) throw new EmbedError("INVALID_ARGUMENT", "Unknown configuration field.");
+}
+function actionId(value: unknown): string {
+  const id = textValue(value, "action id", 64);
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new EmbedError("INVALID_ARGUMENT", "Invalid action id.");
+  return id;
+}
+function parseViewer(input: unknown, defaults: ViewerConfig): ViewerConfig {
+  const view = record(input);
+  knownKeys(view, ["mode", "label"]);
+  return {
+    mode: view.mode === undefined ? defaults.mode : choice(view.mode, ["builtin", "parent", "hidden"], "viewer mode"),
+    label: view.label === undefined ? defaults.label : textValue(view.label, "viewer label", 80),
+  };
 }
 export function parseConfig(input: unknown): EmbedConfig {
   const value = record(input);
-  knownKeys(value, ["actions", "download", "viewSchematic", "appearance", "actionTimeoutMs"]);
+  knownKeys(value, ["actions", "download", "viewSchematic", "viewers", "appearance", "actionTimeoutMs"]);
   const result: EmbedConfig = structuredClone(DEFAULT_EMBED_CONFIG);
   if (value.actions !== undefined) {
     if (!Array.isArray(value.actions) || value.actions.length > 12) throw new EmbedError("INVALID_ARGUMENT", "At most 12 actions are supported.");
     result.actions = value.actions.map((item) => {
       const action = record(item);
       knownKeys(action, ["id", "label", "kinds"]);
-      const id = textValue(action.id, "action id", 64);
-      if (!/^[a-zA-Z0-9_-]+$/.test(id) || id === "view-schematic") throw new EmbedError("INVALID_ARGUMENT", "Invalid or reserved action id.");
+      const id = actionId(action.id);
+      if (id === "view-schematic") throw new EmbedError("INVALID_ARGUMENT", "Reserved action id.");
       const kinds = stringList(action.kinds, "kinds").map((kind) => choice<AttachmentKind>(kind, ATTACHMENT_KINDS, "attachment kind"));
       if (!kinds.length) throw new EmbedError("INVALID_ARGUMENT", "An action needs at least one attachment kind.");
       return { id, label: textValue(action.label, "action label", 80), kinds };
@@ -83,17 +117,33 @@ export function parseConfig(input: unknown): EmbedConfig {
   }
   if (value.download !== undefined) {
     const download = record(value.download);
-    knownKeys(download, [...ATTACHMENT_KINDS]);
+    knownKeys(download, ATTACHMENT_KINDS);
     for (const kind of ATTACHMENT_KINDS) {
       if (download[kind] !== undefined) result.download[kind] = choice(download[kind], ["keep", "replace", "hide"], "download mode");
       if (result.download[kind] === "replace" && !result.actions.some((action) => action.kinds.includes(kind))) throw new EmbedError("INVALID_ARGUMENT", `Replacing ${kind} downloads requires a matching action.`);
     }
   }
   if (value.viewSchematic !== undefined) {
-    const view = record(value.viewSchematic);
-    knownKeys(view, ["mode", "label"]);
-    if (view.mode !== undefined) result.viewSchematic.mode = choice(view.mode, ["builtin", "parent", "hidden"], "viewer mode");
-    if (view.label !== undefined) result.viewSchematic.label = textValue(view.label, "viewer label", 80);
+    result.viewSchematic = parseViewer(value.viewSchematic, result.viewSchematic);
+    for (const kind of SCHEMATIC_VIEWER_KINDS) Object.assign(result.viewers[kind], result.viewSchematic);
+  }
+  if (value.viewers !== undefined) {
+    const viewers = record(value.viewers);
+    knownKeys(viewers, VIEWER_KINDS);
+    for (const kind of VIEWER_KINDS) {
+      if (viewers[kind] === undefined) continue;
+      const { actionId: id, ...settings } = record(viewers[kind]);
+      const defaults = result.viewers[kind];
+      const viewer = parseViewer(settings, defaults);
+      const resolvedId = id === undefined ? defaults.actionId : actionId(id);
+      if (resolvedId === "view-schematic" && defaults.actionId !== resolvedId) {
+        throw new EmbedError("INVALID_ARGUMENT", "Reserved action id.");
+      }
+      if (viewer.mode === "parent" && result.actions.some(action => action.id === resolvedId && action.kinds.includes(kind))) {
+        throw new EmbedError("INVALID_ARGUMENT", `Viewer and custom action ids must differ for ${kind}.`);
+      }
+      result.viewers[kind] = { ...viewer, actionId: resolvedId };
+    }
   }
   if (value.appearance !== undefined) {
     const appearance = record(value.appearance);
@@ -132,5 +182,10 @@ export function filtersSearch(filters: EmbedFilters): string {
   return search.toString();
 }
 export function absoluteHttpUrl(value: string, base: string): string | null {
-  try { const url = new URL(value, base); return ["http:", "https:"].includes(url.protocol) ? url.href : null; } catch { return null; }
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value, base);
+    if (url.username || url.password || !["http:", "https:"].includes(url.protocol)) return null;
+    return url.href;
+  } catch { return null; }
 }

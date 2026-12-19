@@ -2,7 +2,9 @@
 
 Protocol version: **1**. The API runs entirely in the browser and works with the
 site's static export. There is no API server, API key, or build-time list of parent
-origins. Ordinary standalone browsing keeps its existing behavior.
+origins. Standalone file cards offer **Download** followed by **Open in Crea**
+for supported files. See [Viewer buttons](#viewer-buttons) to handle clicks in
+the parent application.
 
 Every message carries a namespace, set by `embedNamespace` in `lib/siteConfig.ts`
 (`"storage-catalog"` by default). The parent must use the same value: pass it as
@@ -28,24 +30,26 @@ to permit module requests with CORS.
 <script type="module">
   import { createCatalogEmbed } from "./embed-api.js";
 
+  const open = { mode: "parent", label: "Open here", actionId: "open-file" };
   const catalog = createCatalogEmbed(
     document.querySelector("#storage-catalog"),
     {
       config: {
         actions: [
           {
-            id: "import-schematic",
-            label: "Load in simulator",
-            kinds: ["litematic"]
-          },
-          {
-            id: "import-world",
-            label: "Import world",
-            kinds: ["wdl"]
+            id: "place-component",
+            label: "Place component",
+            kinds: ["litematic", "schematic"]
           }
         ],
-        download: { litematic: "replace", wdl: "replace" },
-        viewSchematic: { mode: "parent", label: "View in simulator" },
+        download: { litematic: "replace", schematic: "replace" },
+        viewers: {
+          litematic: open,
+          schematic: open,
+          wdl: { ...open, label: "Choose world area" },
+          crea: { ...open, label: "Open session" },
+          zip: { ...open, label: "Inspect ZIP" }
+        },
         appearance: {
           compact: true,
           hideNavigation: true,
@@ -58,7 +62,6 @@ to permit module requests with CORS.
   );
 
   catalog.on("action", (event) => {
-    // Implement this function in your simulator; see the example below.
     handleCatalogAction(event).catch(console.error);
   });
   catalog.on("postChanged", ({ post, attachments, loading }) => {
@@ -74,15 +77,13 @@ to permit module requests with CORS.
       await catalog.reportAction(event.requestId, "pending", "Fetching file…");
       const response = await fetch(event.attachment.downloadUrl);
       if (!response.ok) throw new Error(`File request failed: ${response.status}`);
-      const bytes = await response.arrayBuffer();
+      const file = new File([await response.blob()], event.attachment.name);
 
-      // Your own simulator functions; the catalog does not implement these.
-      if (event.actionId === "view-schematic") {
-        await simulator.previewSchematic(bytes, event.attachment.name);
-      } else if (event.actionId === "import-schematic") {
-        await simulator.importSchematic(bytes, event.attachment.name);
-      } else if (event.actionId === "import-world") {
-        await simulator.importWorld(bytes, event.attachment.name);
+      // Replace these two calls with your application's own import operations.
+      if (event.actionId === "open-file") {
+        await simulator.openFile(file, event.attachment.kind);
+      } else if (event.actionId === "place-component") {
+        await simulator.placeComponent(file);
       }
 
       await catalog.reportAction(event.requestId, "success", "Loaded.");
@@ -120,8 +121,9 @@ The SDK retains successful configurations and reapplies them after document load
 | --- | --- | --- |
 | `actions` | `[]` | Custom buttons for matching attachment kinds. |
 | `download.<kind>` | `"keep"` | Per attachment kind: `"keep"`, `"replace"`, or `"hide"`. |
-| `viewSchematic.mode` | `"builtin"` | `"builtin"`, `"parent"`, or `"hidden"`; applies to `litematic` and `schematic` attachments. |
-| `viewSchematic.label` | `"View Schematic"` | Plain-text button label. |
+| `viewers.<kind>` | See [Viewer buttons](#viewer-buttons) | Override the viewer's `mode`, `label` and parent `actionId` per kind. |
+| `viewSchematic.mode` | `"builtin"` | Shared mode for `litematic` and `schematic` attachments. |
+| `viewSchematic.label` | `"Open in Crea"` | Shared label for those two kinds. |
 | `appearance.compact` | `false` | Reduce post spacing and main content padding. |
 | `appearance.hideNavigation` | `false` | Hide branding/site links and post navigation; retain archive search/filter controls. |
 | `appearance.hideFooter` | `false` | Hide the site footer. |
@@ -146,11 +148,13 @@ Every attachment has exactly one kind, checked in this order:
 | Kind | Matches |
 | --- | --- |
 | `youtube` | YouTube links. |
+| `crea` | A nonempty `creaSessions` list or a `.crea.zip` file. This includes ZIPs with both sessions and worlds. |
 | `litematic` | Litematica metadata or a `.litematic` file. |
 | `schematic` | Schematic metadata or a `.schem`, `.schematic`, or `.nbt` file. |
-| `wdl` | World downloads with parsed WDL metadata. A ZIP filename alone is not enough. |
+| `wdl` | World downloads with a `wdl` summary or nonempty `wdls` list. |
+| `zip` | Other `.zip` files, including worlds without metadata and packs of builds. |
 | `video` | `video/*` content or `.mp4`, `.webm`, `.m3u8`, `.mpd` files. |
-| `image` | `image/*` content or common image extensions. |
+| `image` | Image metadata, `image/*` content or common image extensions. |
 | `pdf` | PDF content or `.pdf` files. |
 | `csv` | CSV content or `.csv`, `.tsv` files. |
 | `other` | Everything else. |
@@ -167,13 +171,61 @@ Download policies (`download.<kind>`) work the same way for every kind:
   itself disable an action; your simulator decides which formats it supports.
 - `actionTimeoutMs` must be an integer from 1000 through 300000.
 
-With `viewSchematic.mode: "parent"`, clicking the viewer button emits action
-`view-schematic` and does not open the catalog's renderer iframe. With `"builtin"`,
-the existing renderer opens. With `"hidden"`, the viewer button is absent.
-This setting applies to `litematic` and `schematic` attachments; other kinds have
-no built-in schematic viewer.
-Changing configuration closes any existing built-in schematic overlay and cancels
-pending parent actions in the catalog UI.
+### Viewer buttons
+
+Set `viewers.<kind>` on the initial configuration or in `configure()`. The same
+rules apply to post and comment attachments. Each field is optional.
+
+| Kind | Default label | Default parent action ID |
+| --- | --- | --- |
+| `litematic`, `schematic` | Open in Crea | `view-schematic` |
+| `wdl` | Open in Crea | `view-wdl` |
+| `crea` | Open in Crea | `view-crea` |
+| `zip` | Open in Crea | `view-zip` |
+| `pdf` | View PDF | `view-pdf` |
+| `csv` | View spreadsheet | `view-csv` |
+
+- `mode: "builtin"` is the default. Crea opens in a new tab at
+  `https://crea.llamamc.org/?url=<encoded downloadUrl>`. The catalog adds
+  `name` when the URL lacks the correct extension. Without a direct download,
+  the Crea link is omitted. PDFs and spreadsheets use the catalog's own viewers.
+- `mode: "parent"` sends a normal `action` event in place of opening the viewer.
+  Handle it with `catalog.on("action", …)` and acknowledge it with `reportAction`.
+  A missing direct download disables the button.
+- `mode: "hidden"` removes just the viewer button. Use `download` separately
+  to control the Download or Open link. Image previews and video playback
+  are independent of these settings.
+- `label` sets the button text (1–80 characters). `actionId` sets the parent
+  event ID using the same syntax as a custom action. Several viewer kinds can
+  share an ID. A custom button and a parent viewer on the same kind must use
+  different IDs. Only schematic viewers can use `view-schematic`.
+
+For example, a Crea integration can keep the default schematic links, handle
+worlds and sessions itself, and omit the viewer for unclassified ZIPs.
+
+```js
+const { capabilities } = await catalog.ready;
+if (capabilities.includes("viewers")) {
+  await catalog.configure({
+    viewers: {
+      wdl: { mode: "parent", label: "Choose area", actionId: "open-world" },
+      crea: { mode: "parent", label: "Open session", actionId: "open-session" },
+      zip: { mode: "hidden" }
+    }
+  });
+}
+```
+
+This is a replacement configuration. Include any other settings you want to
+keep. Register a handler for each parent action ID before enabling its button.
+The host should inspect ZIP contents before importing them. An unclassified
+ZIP can contain unrelated files. Extensions are case-insensitive.
+
+Existing `viewSchematic` clients keep the `view-schematic` event for both schematic
+kinds. The catalog applies `viewSchematic` first, then each `viewers.<kind>`
+override. `configure()` returns the effective settings in `viewers`. The v1
+helper passes configuration through, so existing clients can use these settings
+with an updated catalog. TypeScript consumers should refresh `embed-api.d.ts`.
 
 ## Parent helper
 
@@ -276,7 +328,7 @@ actual iframe URL, including development hosts and query parameters.
   sessionId: "document-session-id",
   type: "action",
   requestId: "unique-click-id",
-  actionId: "import-schematic", // or the reserved "view-schematic"
+  actionId: "place-component", // or the configured viewer action ID
   post: { id: "...", code: "US001", title: "...", url: "https://..." },
   attachment: {
     id: "...",
@@ -287,9 +339,7 @@ actual iframe URL, including development hosts and query parameters.
     canDownload: true,
     contentType: "application/octet-stream",
     sizeBytes: 12345, // optional
-    litematic: { version: "...", size: "...", error: "..." }, // optional
-    schematic: { version: "...", size: "...", error: "..." }, // optional
-    wdl: { version: "...", error: "..." } // optional
+    litematic: { version: "1.21", size: "5x6x2" }
   },
   context: { location: "post" } // or { location: "comment", commentId: "..." }
 }
@@ -304,6 +354,48 @@ not a guaranteed structured dimension tuple.
 GitHub raw/LFS path, then the original URL. It is absolute and HTTP(S), or `null`
 when the attachment cannot be downloaded. `sourceUrl` is the original provenance
 link and may be expired or lead to an HTML page. Prefer `downloadUrl` for imports.
+
+### Attachment metadata
+
+`getState()`, `postChanged` and `action` use the same attachment descriptors.
+Each upload has one download URL and one kind for button matching. A mixed ZIP
+with saved sessions and worlds uses `crea` and exposes both arrays. Empty arrays
+do not determine the kind. Hosts can pass the entire file to Crea's import
+picker or use the paths to offer a choice.
+
+| Optional field | Contents |
+| --- | --- |
+| `image` | Image `width` and `height` in pixels. |
+| `litematic`, `schematic` | Optional `version`, `size` and `error` strings. |
+| `wdl` | Legacy summary with optional `version`, `error` and `optimized`. |
+| `wdls` | One `WorldMetadata` per world, with `path` and optional `levelName`, `version` and `error`. |
+| `creaSessions` | One `CreaSessionMetadata` per saved session in the upload. |
+
+For a stand-alone Crea session, `path` is `"."`. For a bundled session it is the
+folder relative to the ZIP. Saved test data belongs to that session and is
+independent of the shared **Test with Crea** record.
+
+```ts
+type CreaSessionMetadata = {
+  path: string;
+  containerVersion: number;
+  inputVersion?: number;
+  appVersion?: string;
+  shape: "Light" | "Sparse" | "Full";
+  timelines: number;
+  maxTick: number;
+  scriptFiles: number;
+  schematics: number;
+  tests?: {
+    batches: number;
+    fixtures: number;
+    unfinishedBatches: number;
+    results?: { passed: number; failed: number; errors: number; cancelled: number; incomplete: number };
+  };
+};
+```
+
+### Action feedback
 
 The clicked button is disabled while pending. Status feedback appears in a tooltip
 above the button on hover or keyboard focus and never affects button layout.
@@ -363,7 +455,7 @@ Errors use `{ ...envelope, type: "error", requestId, code, message }`.
 identify clicks; report them in `payload.actionRequestId`, with a separate
 `requestId` for the reporting command.
 
-Capabilities in v1: `attachmentActions`, `viewSchematic`, `actionResults`,
+Capabilities in v1: `attachmentActions`, `viewSchematic`, `viewers`, `actionResults`,
 `navigation`, `state`, `filters`, `appearance`.
 
 | Error code | Meaning |
@@ -391,6 +483,7 @@ from the established parent return `ready` without clearing configuration.
   `file:` parents and sandboxed frames without `allow-same-origin`, are unsupported.
 - If using `sandbox`, allow scripts and same-origin behavior. Other permissions
   such as downloads/popups depend on which built-in features you retain.
+  To open Crea in a new tab, include `allow-popups allow-popups-to-escape-sandbox`.
 - Both ends verify the exact origin and window reference. The child accepts its
   actual immediate parent and locks that origin for the connection; public catalog
   metadata is available to any HTTP(S) parent that embeds it. This is not an
@@ -415,8 +508,8 @@ Related browser references: [postMessage](https://developer.mozilla.org/en-US/do
 
 V1 does not accept arbitrary parent HTML/CSS/scripts, transfer file bytes, parse
 or convert schematics/worlds, intercept every link, upload files, edit the catalog,
-or implement simulator operations. `.schem`/`.schematic` and arbitrary ZIP files
-are not inferred to be supported schematic/WDL types.
+or implement simulator operations. The catalog identifies attachment types from
+metadata and filenames. Crea or the embedding application reads the file contents.
 
 Run `npm run test:embed` for protocol validation, download URL resolution, filter
 serialization, and parent-helper connection/reload/timeout tests. Type-check with

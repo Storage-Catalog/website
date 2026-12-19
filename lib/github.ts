@@ -1,14 +1,16 @@
 import { siteConfig } from "./siteConfig";
 import { BaseAttachment, DEFAULT_BRANCH, DEFAULT_OWNER, DEFAULT_REPO } from "./types";
 
+function encodeRepoPath(path: string) {
+  return path.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+}
+
 export function getRawURL(owner: string, repo: string, branch: string, path: string) {
-  const safe = encodeURI(path.replace(/^\/+/, ""));
-  return `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}/${safe}`;
+  return `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}/${encodeRepoPath(path)}`;
 }
 
 export function getMediaURL(owner: string, repo: string, branch: string, path: string) {
-  const safe = encodeURI(path.replace(/^\/+/, ""));
-  return `https://media.githubusercontent.com/media/${owner}/${repo}/refs/heads/${branch}/${safe}`;
+  return `https://media.githubusercontent.com/media/${owner}/${repo}/refs/heads/${branch}/${encodeRepoPath(path)}`;
 }
 
 const lastFetchTimestamps = new Map<string, number>();
@@ -39,8 +41,7 @@ export function attachmentURL(
     return attachment.url;
   }
 
-  // check extension
-  const extension = attachment.name.split(".").pop() ?? "";
+  const extension = attachment.path.split(".").pop() ?? "";
   const lfsExtensions = siteConfig.lfsExtensions;
   const shouldUseLFS = lfsExtensions.includes(extension.toLowerCase());
   const joined = joinAssetPath(channelPath, entryPath, attachment.path);

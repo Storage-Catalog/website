@@ -2,16 +2,14 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { ArrowUpRight, Box, Download, FileText, Play, Sheet, X } from "lucide-react";
+import { ArrowUpRight, Download, FileText, Play, Sheet } from "lucide-react";
 import { getYouTubeEmbedURL } from "@/lib/utils/media";
 import type { Attachment, Image as ArchiveImage } from "@/lib/types";
 import type { ArchiveListItem } from "@/lib/archive";
-import { SCHEMATIC_VIEWER_KINDS, type AttachmentContext, type EmbedConfig } from "@/lib/embed/protocol";
-import { attachmentURL } from "@/lib/github";
-import { embedAttachment, embedPost } from "@/lib/embed/attachments";
+import { isViewerKind, type AttachmentContext } from "@/lib/embed/protocol";
+import { creaViewerURL, embedAttachment, embedPost } from "@/lib/embed/attachments";
 import { useEmbed } from "../embed/EmbedProvider";
 import { AttachmentAction } from "../embed/AttachmentAction";
-import { Modal } from "./Modal";
 
 type PreviewRequest = { src: string; title?: string; description?: string };
 
@@ -63,22 +61,27 @@ export function AttachmentCard({
   onViewCsv?(csv: PreviewRequest): void;
 }) {
   const { connected, config } = useEmbed();
-  const [schematicConfig, setSchematicConfig] = useState<EmbedConfig | null>(null);
   const file = embedAttachment(att, post);
   const postInfo = embedPost(post);
-  const sourceURL = attachmentURL(post.channel.path, post.entry.path, att);
-  const isSchematic = SCHEMATIC_VIEWER_KINDS.includes(file.kind);
-  const schematicURL = isSchematic && sourceURL ? `https://llamamc.org/renderer?url=${encodeURIComponent(sourceURL)}` : null;
+  const sourceURL = file.downloadUrl ?? file.sourceUrl;
+  const viewer = isViewerKind(file.kind) ? config.viewers[file.kind] : null;
+  const creaURL = viewer?.mode === "builtin" ? creaViewerURL(file) : null;
   const customActions = connected ? config.actions.filter(action => action.kinds.includes(file.kind)) : [];
   const downloadMode = connected ? config.download[file.kind] : "keep";
-  const viewerMode = connected ? config.viewSchematic.mode : "builtin";
   const title = att.youtube?.title || att.name;
-  const info = att.schematic ?? att.litematic;
-  const version = info?.version ?? att.wdl?.version;
-  const error = info?.error || att.wdl?.error;
+  const info = file.kind === "schematic" ? file.schematic : file.kind === "litematic" ? file.litematic : undefined;
+  const worlds = file.wdls ?? [];
+  const sessions = file.creaSessions ?? [];
+  const session = sessions.length === 1 ? sessions[0] : undefined;
+  const world = file.kind === "wdl" ? (worlds.length === 1 ? worlds[0] : file.wdl) : undefined;
+  const version = info?.version ?? world?.version;
+  const error = info?.error || world?.error;
   const extension = att.name.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toUpperCase();
   const kind = {
-    litematic: "Litematic", schematic: "Schematic", wdl: "World download",
+    litematic: "Litematic", schematic: "Schematic",
+    wdl: worlds.length > 1 ? `${worlds.length} worlds` : "World download",
+    crea: sessions.length > 1 ? `${sessions.length} Crea sessions` : "Crea session",
+    zip: "ZIP archive",
     youtube: "YouTube", video: "Video", pdf: "PDF", csv: extension || "CSV",
     image: extension || "Image", other: extension || att.contentType || "File",
   }[file.kind];
@@ -86,67 +89,61 @@ export function AttachmentCard({
   const isVideo = file.kind === "video" || file.kind === "youtube";
 
   return (
-    <>
-      <article className="file" data-kind={file.kind}>
-        {isVideo && <Video att={att} title={title} url={sourceURL} />}
-        {file.kind === "image" && onView && att.canDownload && (
-          <button type="button" className="file-media" aria-label={`View ${title}`}
-            onClick={() => onView({ ...att, path: sourceURL })}>
-            <Image src={sourceURL} alt={att.description || title} width={640} height={360} unoptimized />
-          </button>
-        )}
-        <div className="file-content">
-          <div className="file-meta">
-            <strong>{kind}</strong>
-            {version && <span>Minecraft {version}</span>}
-            {info?.size && <span>{info.size.replace(/(\d)x(?=\d)/gi, "$1×")}</span>}
-            {!!att.size && <span>{fileSize(att.size)}</span>}
-          </div>
-          <h3>{title}</h3>
-          {att.youtube?.author_name && (
-            <p>{att.youtube.author_url
-              ? <a href={att.youtube.author_url} target="_blank" rel="noreferrer">{att.youtube.author_name}</a>
-              : att.youtube.author_name}</p>
-          )}
-          {att.description && <p>{att.description}</p>}
-          {error && <p className="file-error">{error}</p>}
-
-          <div className="file-actions">
-            {downloadMode === "keep" && att.canDownload && (
-              <a href={sourceURL} download><Download size={16} /> Download</a>
-            )}
-            {isSchematic && viewerMode === "parent" && (
-              <AttachmentAction key={`view-${JSON.stringify(config)}`} id="view-schematic" label={config.viewSchematic.label}
-                post={postInfo} attachment={file} context={context} />
-            )}
-            {isSchematic && viewerMode === "builtin" && (
-              <button type="button" onClick={() => schematicURL && setSchematicConfig(config)} disabled={!schematicURL}>
-                <Box size={16} /> {connected ? config.viewSchematic.label : "View schematic"}
-              </button>
-            )}
-            {file.kind === "pdf" && sourceURL && onViewPdf && (
-              <button type="button" onClick={() => onViewPdf(preview)}><FileText size={16} /> View PDF</button>
-            )}
-            {file.kind === "csv" && sourceURL && onViewCsv && (
-              <button type="button" onClick={() => onViewCsv(preview)}><Sheet size={16} /> View spreadsheet</button>
-            )}
-            {customActions.map(action => (
-              <AttachmentAction key={`${action.id}-${JSON.stringify(config)}`} id={action.id} label={action.label}
-                post={postInfo} attachment={file} context={context} />
-            ))}
-            {downloadMode === "keep" && !att.canDownload && (
-              <a href={att.url} target="_blank" rel="noreferrer">Open{att.youtube && " on YouTube"} <ArrowUpRight size={16} /></a>
-            )}
-          </div>
-        </div>
-      </article>
-      {schematicConfig === config && schematicURL && viewerMode === "builtin" && (
-        <Modal label="Schematic viewer" className="schematic-modal" onClose={() => setSchematicConfig(null)}>
-          <button type="button" className="gallery-control gallery-close" aria-label="Close schematic"
-            onClick={() => setSchematicConfig(null)}><X size={20} /></button>
-          <iframe src={schematicURL} title={`${title} schematic`} allowFullScreen />
-        </Modal>
+    <article className="file" data-kind={file.kind}>
+      {isVideo && <Video att={att} title={title} url={sourceURL} />}
+      {file.kind === "image" && onView && file.canDownload && (
+        <button type="button" className="file-media" aria-label={`View ${title}`}
+          onClick={() => onView({ ...att, path: sourceURL })}>
+          <Image src={sourceURL} alt={att.description || title}
+            width={file.image?.width || 640} height={file.image?.height || 360} unoptimized />
+        </button>
       )}
-    </>
+      <div className="file-content">
+        <div className="file-meta">
+          <strong>{kind}</strong>
+          {file.kind === "crea" && worlds.length > 0 && <span>{worlds.length} {worlds.length === 1 ? "world" : "worlds"}</span>}
+          {session && <span>{session.shape}</span>}
+          {session && <span>{session.timelines} {session.timelines === 1 ? "timeline" : "timelines"}</span>}
+          {session && session.scriptFiles > 0 && <span>{session.scriptFiles} {session.scriptFiles === 1 ? "script" : "scripts"}</span>}
+          {version && <span>Minecraft {version}</span>}
+          {info?.size && <span>{info.size.replace(/(\d)x(?=\d)/gi, "$1×")}</span>}
+          {!!att.size && <span>{fileSize(att.size)}</span>}
+        </div>
+        <h3>{title}</h3>
+        {att.youtube?.author_name && (
+          <p>{att.youtube.author_url
+            ? <a href={att.youtube.author_url} target="_blank" rel="noreferrer">{att.youtube.author_name}</a>
+            : att.youtube.author_name}</p>
+        )}
+        {att.description && <p>{att.description}</p>}
+        {error && <p className="file-error">{error}</p>}
+
+        <div className="file-actions">
+          {downloadMode === "keep" && file.downloadUrl && (
+            <a href={file.downloadUrl} download><Download size={16} /> Download</a>
+          )}
+          {viewer?.mode === "parent" && (
+            <AttachmentAction key={`viewer-${JSON.stringify(config)}`} id={viewer.actionId} label={viewer.label}
+              post={postInfo} attachment={file} context={context} />
+          )}
+          {viewer && creaURL && (
+            <a href={creaURL} target="_blank" rel="noreferrer">{viewer.label} <ArrowUpRight size={16} /></a>
+          )}
+          {viewer?.mode === "builtin" && file.kind === "pdf" && sourceURL && onViewPdf && (
+            <button type="button" onClick={() => onViewPdf(preview)}><FileText size={16} /> {viewer.label}</button>
+          )}
+          {viewer?.mode === "builtin" && file.kind === "csv" && sourceURL && onViewCsv && (
+            <button type="button" onClick={() => onViewCsv(preview)}><Sheet size={16} /> {viewer.label}</button>
+          )}
+          {customActions.map(action => (
+            <AttachmentAction key={`${action.id}-${JSON.stringify(config)}`} id={action.id} label={action.label}
+              post={postInfo} attachment={file} context={context} />
+          ))}
+          {downloadMode === "keep" && !file.canDownload && att.url && (
+            <a href={att.url} target="_blank" rel="noreferrer">Open{att.youtube && " on YouTube"} <ArrowUpRight size={16} /></a>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }

@@ -7,8 +7,9 @@ https://modrinth.com/mod/archive-downloader
 
 ## Embed in another application
 
-See [EMBED_API_DOCUMENTATION.md](EMBED_API_DOCUMENTATION.md) for iframe messaging,
-custom import buttons, schematic viewer overrides, navigation, filters, and themes.
+Archive file cards open schematics, worlds and saved sessions in Crea. An embedding app
+can [override the viewer by file type](EMBED_API_DOCUMENTATION.md#viewer-buttons),
+add import buttons, or control navigation, filters and themes.
 The parent helper and TypeScript declarations are in `public/embed-api.js` and
 `public/embed-api.d.ts`.
 
