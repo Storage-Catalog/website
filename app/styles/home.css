@@ -556,7 +556,8 @@
   overflow: hidden;
   left: 50%;
   bottom: calc(100% * (320 - 135) / 320);
-  width: calc(100% * 128 / 336);
+  /* The slot spans 10/16 of a 146-unit block. Leave two units at each end. */
+  width: calc(100% * (146 * 10 / 16 - 4) / 336);
   aspect-ratio: 1;
   transform-origin: 50% 100%;
   transform: translateX(-50%) matrix(.85717, .20124, 0, .9205, 0, 0);

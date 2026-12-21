@@ -15,8 +15,16 @@ const project = (x, y, z) => [
         (1 - z) * Math.cos(elevation)),
 ];
 
+// Relative shades for the repeating diagonal weave and its paired openings.
+const weave = [
+  [0.4, 0.58, 1.08, 0.58],
+  [0.58, 1.08, 0.4, 0.81],
+  [1.08, 0.58, 0.4, 0.58],
+  [0.4, 0.81, 0.58, 1.08],
+];
+
 function cabinet(dark) {
-  const { canvas, ctx, cube, face, line, stroke, trace, path, wash, dot, ink, jitter, r, pick } =
+  const { canvas, ctx, cube, line, stroke, trace, path, wash, hatch, ink, jitter, r, pick, c: shade } =
     createDrawing({ cw: 336, ch: 320, scale: 2, proj: project, dark, sketch: 1.3 });
 
   const base = [
@@ -39,57 +47,87 @@ function cabinet(dark) {
   ctx.restore();
   trace(base, 1.1, dark ? "#7081a3" : ink, 0.29);
 
-  const wood = dark ? ["#a8502a", "#65332a", "#dd8346"] : ["#bf5d31", "#853d20", "#f19750"];
-  const box = cube(-0.5, -0.5, 0, 1, 1, 1, wood, 2.95, "wood");
-  const rectangle = (at, u, v, w, h) => [at(u, v), at(u + w, v), at(u + w, v + h), at(u, v + h)];
-  const inset = (at, pad) => rectangle(at, pad, pad, 1 - 2 * pad, 1 - 2 * pad);
-
-  // Recessed checkerboard grilles. A glint on the lower edge of each
-  // opening keeps the darker side legible at phone sizes.
-  for (const at of [box.s, box.e]) {
-    const side = at === box.e;
-    const rim = side ? "#d28149" : "#ffc583";
-    const slats = side ? ["#683221", "#773f26", "#824128"] : ["#a0582c", "#aa5b33", "#b3683c"];
-    const well = side ? "#321e21" : "#4a261e";
-    line(at(0.03, 0.035), at(0.975, 0.035), 2.2, rim, 0.91);
-    line(at(0.03, 0.951), at(0.97, 0.95), 2, ink, 0.8);
-    line(at(0.033, 0.04), at(0.033, 0.964), 2.15, rim, 0.76);
-    line(at(0.965, 0.08), at(0.966, 0.947), 2, ink, 0.7);
-    const frame = face(inset(at, 0.093), well, 2.6, "wood", side ? "e" : "s");
-    line(frame(0.01, 1.01), frame(0.97, 1.01), 2.13, rim, 0.85);
-    line(frame(1.01, 0.02), frame(1.01, 1), 1.85, rim, 0.85);
-    const panel = face(inset(frame, 0.06), side ? "#8c4a2e" : "#bd7041", 1.8, "plain");
-    const n = 9;
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        const hole = (i + j) % 2 === 0;
-        const cell = rectangle(panel, i / n, j / n, 1 / n, 1 / n).map((pt) => jitter(pt, 0.61));
-        wash(cell, hole ? pick([ink, well, "#30191c"]) : pick(slats), r(0.87, 1));
-        stroke(cell[0], cell[1], ink, r(0.7, 1.4), 0.44, 0.2, hole ? 0.97 : 0.47);
-        stroke(cell[3], cell[2], rim, r(0.8, 1.7), 0.36, 0.2, hole ? 0.49 : 0.72);
-        if (hole) stroke(cell[1], cell[2], ink, 1.4, 0.54, 0.2, 0.86);
-      }
-    }
-    trace(inset(panel, 0), 1.75);
-    for (const u of [0.054, 0.944]) {
-      for (const v of [0.058, 0.94]) {
-        dot(at(u, v), 2.5, ink);
-        dot(at(u - 0.004, v - 0.005), 1.55, rim);
-      }
+  const wood = dark ? ["#834e39", "#5f382f", "#935d45"] : ["#935c3b", "#6b402a", "#a26744"];
+  const box = cube(-0.5, -0.5, 0, 1, 1, 1, wood, 2.8);
+  // Lay out the joinery on the block's 16 × 16 grid before adding ink.
+  const rect = (at, x, y, w, h) => [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
+  function grain(at, row, inset, timber, highlight) {
+    let x = inset;
+    while (x < 16 - inset) {
+      const end = Math.min(16 - inset, x + pick([2, 3, 4, 6]));
+      wash(rect(at, x, row, end - x, 1), shade(timber, r(0.76, 1.08)), 0.88);
+      stroke(at(x, row + 0.2), at(end, row + 0.2), highlight, 1.1, 0.45, 0.2, r(0.12, 0.43));
+      x = end;
     }
   }
 
-  const top = box.t;
-  const cover = face(inset(top, 0.088), dark ? "#af5733" : "#ba6029", 2, "wood", "t");
-  const veneer = face(inset(cover, 0.056), dark ? "#e29657" : "#f1ae60", 1.8, "wood", "t");
-  for (const v of [0.18, 0.76]) {
-    stroke(veneer(0.07, v), veneer(0.98, v), "#883a28", 1.25, 0.8, 0.5, 0.69);
-    stroke(veneer(0.04, v + 0.029), veneer(0.94, v + 0.028), "#ffe48d", 1.36, 0.7, 0.4, 0.88);
+  for (const [side, surface] of [box.s, box.e].entries()) {
+    const at = (x, y) => surface(x / 16, y / 16);
+    const timber = wood[side];
+    const rim = side ? "#c4875e" : "#f2b47c";
+
+    // A two-pixel wooden lip casts a dark band across both speaker faces.
+    grain(at, 0, 0, timber, rim);
+    grain(at, 1, 0, timber, rim);
+    wash(rect(at, 0, 2, 16, 1), shade(timber, 0.52));
+    line(at(0, 2), at(16, 2), 1.8);
+    line(at(0.3, 0.22), at(15.8, 0.22), 1.7, rim, 0.68);
+    wash(rect(at, 1, 3, 14, 12), shade(timber, 0.66));
+    wash(rect(at, 0, 15, 16, 1), shade(timber, 0.56));
+    hatch(at(0, 2), at(16, 2), [-2, 5], ink, 0.9, 0.45);
+    for (const x of [0, 15]) {
+      wash(rect(at, x, 3, 1, 2), ink, 0.24);
+      wash(rect(at, x, 10, 1, 3), ink, 0.14);
+      stroke(at(x + 0.22, 5), at(x + 0.22, 12.5), rim, 1.15, 0.4, 0.2, 0.61);
+    }
+
+    // The frame steps in once at the shoulders. The grille inside it
+    // narrows from ten to eight to six pixels at the crown of the arch.
+    const frame = [
+      at(2, 15), at(2, 4), at(3, 4), at(3, 3),
+      at(13, 3), at(13, 4), at(14, 4), at(14, 15),
+    ];
+    wash(frame, shade(timber, 1.08));
+    wash(rect(at, 2, 14, 12, 1), ink, 0.14);
+    trace(frame, 1.5);
+    line(at(3.2, 3.2), at(12.8, 3.2), 1.35, rim, 0.72);
+    line(at(2.16, 4.2), at(2.16, 14.6), 1.2, rim, 0.66);
+    line(at(2.2, 14.8), at(13.8, 14.8), 1.35, rim, 0.61);
+    const grille = [
+      at(3, 14), at(3, 6), at(4, 6), at(4, 5), at(5, 5), at(5, 4),
+      at(11, 4), at(11, 5), at(12, 5), at(12, 6), at(13, 6), at(13, 14),
+    ];
+    wash(grille, shade(timber, 0.71));
+
+    for (let y = 5; y < 14; y++) {
+      const inset = y === 5 ? 4 : 3;
+      for (let x = inset; x < 16 - inset; x++) {
+        const tone = weave[(y - 5) % 4][(x - 3) % 4];
+        const cell = rect(at, x, y, 1, 1).map((p) => jitter(p, 0.38));
+        wash(cell, shade(timber, tone * r(0.92, 1.08)));
+        stroke(cell[0], cell[1], ink, 1.1, 0.37, 0.1, 0.5);
+        stroke(cell[3], cell[2], rim, 1.05, 0.32, 0.1, tone * 0.48);
+      }
+    }
+    trace(grille, 1.55);
+    hatch(at(5, 4), at(11, 4), [0, 6], ink, 0.86, 0.5);
   }
-  const slot = face(rectangle(top, 0.082, 0.414, 0.836, 0.172), "#532e28", 1.9);
-  wash(inset(slot, 0.064), "#161319");
-  line(slot(0.015, 1.09), slot(0.98, 1.09), 2.03, "#ffe29d");
-  line(top(0.013, 0.975), top(0.984, 0.972), 2.18, "#ffcb79", 0.86);
+
+  // The grain runs parallel to the record slot across the wide face.
+  const top = (x, y) => box.t(x / 16, y / 16);
+  const highlight = dark ? "#e2af8d" : "#ffcf95";
+  wash(rect(top, 1, 1, 14, 14), shade(wood[2], 0.58));
+  trace(rect(top, 1, 1, 14, 14), 1.35);
+  for (let row = 2; row < 14; row++) grain(top, row, 2, wood[2], highlight);
+  trace(rect(top, 2, 2, 12, 12), 1.4, ink, 0.78);
+  line(top(0.2, 0.25), top(15.8, 0.25), 1.9, highlight, 0.86);
+  line(top(0.2, 0.25), top(0.2, 15.8), 1.7, highlight, 0.66);
+  wash(rect(top, 3, 6, 10, 4), shade(wood[2], 0.5), 0.83);
+  const slot = rect(top, 3, 7, 10, 2);
+  wash(slot, "#17141a");
+  wash(rect(top, 3, 7, 10, 0.65), "#39271e");
+  trace(slot, 1.65);
+  line(top(3, 9.15), top(13, 9.15), 1.5, highlight, 0.79);
   return canvas;
 }
 
