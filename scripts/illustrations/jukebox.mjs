@@ -122,12 +122,19 @@ function cabinet(dark) {
   trace(rect(top, 2, 2, 12, 12), 1.4, ink, 0.78);
   line(top(0.2, 0.25), top(15.8, 0.25), 1.9, highlight, 0.86);
   line(top(0.2, 0.25), top(0.2, 15.8), 1.7, highlight, 0.66);
-  wash(rect(top, 3, 6, 10, 4), shade(wood[2], 0.5), 0.83);
-  const slot = rect(top, 3, 7, 10, 2);
+
+  // Center the opening on the disc's rotation plane in .jukebox-slot.
+  const slotWidth = 13;
+  const slotDepth = 3;
+  const left = (16 - slotWidth) / 2;
+  const back = (16 - slotDepth) / 2;
+  const front = back + slotDepth;
+  wash(rect(top, left, back - 0.75, slotWidth, slotDepth + 1.5), shade(wood[2], 0.5), 0.83);
+  const slot = rect(top, left, back, slotWidth, slotDepth);
   wash(slot, "#17141a");
-  wash(rect(top, 3, 7, 10, 0.65), "#39271e");
+  wash(rect(top, left, back, slotWidth, 0.75), "#39271e");
   trace(slot, 1.65);
-  line(top(3, 9.15), top(13, 9.15), 1.5, highlight, 0.79);
+  line(top(left, front + 0.15), top(left + slotWidth, front + 0.15), 1.5, highlight, 0.79);
   return canvas;
 }
 
